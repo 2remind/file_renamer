@@ -11,7 +11,8 @@ namespace FileRenamer
     class OrgEditorForm : Form
     {
         // 시험용 공개 멤버
-        public ListBox Regions, Orgs;
+        public ListBox Regions;
+        public DragListBox Orgs;
         public Func<string, bool> Confirm;
         public Func<string> PickXlsx;
         public Func<string, string, string> Ask;   // (질문, 처음 값) -> 입력값, 취소하면 null
@@ -109,10 +110,12 @@ namespace FileRenamer
 
         Control BuildOrgPanel()
         {
-            Orgs = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, SelectionMode = SelectionMode.MultiExtended };
+            Orgs = new DragListBox { Dock = DockStyle.Fill, IntegralHeight = false, SelectionMode = SelectionMode.MultiExtended };
+            Orgs.Dropped += MoveOrgsTo;
             pasteBox = new TextBox { Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Height = 64 };
             var g = new GroupBox { Text = "기관 (위에서부터 직제순)", Dock = DockStyle.Fill, Padding = new Padding(8) };
             var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             t.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
@@ -125,9 +128,9 @@ namespace FileRenamer
                 Btn("▲", (s, e) => MoveOrgs(-1)),
                 Btn("▼", (s, e) => MoveOrgs(1))), 0, 1);
             t.Controls.Add(pasteBox, 0, 2);
-            t.Controls.Add(Row(
-                Btn("추가", (s, e) => { AddOrgs(pasteBox.Text); pasteBox.Clear(); }),
-                new Label { Text = "고른 기관 아래에 들어갑니다(없으면 맨 아래). 한 줄에 하나씩, 엑셀에서 복사해도 됩니다.", AutoSize = true, MaximumSize = new Size(265, 0), Margin = new Padding(6, 3, 3, 0) }), 0, 3);
+            t.Controls.Add(Row(Btn("추가", (s, e) => { AddOrgs(pasteBox.Text); pasteBox.Clear(); })), 0, 3);
+            // 자기 줄에 두어 칸 너비에 맞춰 줄바꿈한다
+            t.Controls.Add(new Label { Text = "고른 기관 아래에 들어갑니다(없으면 맨 아래). 한 줄에 하나씩, 엑셀에서 복사해도 됩니다.", AutoSize = true, Dock = DockStyle.Fill }, 0, 4);
             g.Controls.Add(t);
             return g;
         }
@@ -296,6 +299,26 @@ namespace FileRenamer
             }
             RefillOrgs(moved);
             EnsureVisible(moved.Min(), moved.Max());
+        }
+
+        // 고른 기관을 순서대로 모아 target(옮기기 전 목록의 끼워 넣을 자리, 0..Count)으로 옮긴다.
+        public void MoveOrgsTo(int target)
+        {
+            OrgRegion r = CurrentRegion();
+            if (r == null || Orgs.SelectedIndices.Count == 0 || target < 0 || target > r.Orgs.Count) return;
+            List<int> idx = Orgs.SelectedIndices.Cast<int>().OrderBy(x => x).ToList();
+            List<string> moving = idx.Select(i => r.Orgs[i]).ToList();
+            int at = target - idx.Count(i => i < target);
+            for (int k = idx.Count - 1; k >= 0; k--) r.Orgs.RemoveAt(idx[k]);
+            r.Orgs.InsertRange(at, moving);
+            RefillOrgs(Enumerable.Range(at, moving.Count).ToList());
+            EnsureVisible(at, at + moving.Count - 1);
+        }
+
+        // 기관 목록의 한 점에 놓으면 끼워 넣을 자리
+        public int OrgDropIndex(Point client)
+        {
+            return Orgs.DropIndexAt(client);
         }
 
         // ---------- 전체 ----------

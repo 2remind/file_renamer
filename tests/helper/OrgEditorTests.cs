@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Drawing;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using FileRenamer;
 
@@ -73,6 +75,12 @@ static partial class Tests
         Check("편집: 고치기 뒤 보던 위치 유지", orgs.TopIndex == 90 && (string)orgs.Items[100] == "고침", "top " + orgs.TopIndex);
         look(90, 100); int count = orgs.Items.Count; ed3.AddOrgs((string)orgs.Items[0] + "\n" + (string)orgs.Items[1]);
         Check("편집: 이미 있는 기관만 넣으면 그대로", orgs.Items.Count == count && picked() == "100" && orgs.TopIndex == 90, picked() + " top " + orgs.TopIndex);
+        orgs.SelectedIndices.Clear(); orgs.SelectedIndices.Add(5); orgs.SelectedIndices.Add(20); ed3.AddOrgs("새4");
+        Check("편집: 여러 줄을 고르면 가장 아래 줄 다음에 추가", (string)orgs.Items[21] == "새4" && picked() == "21", picked());
+        look(0, 30); ed3.AddOrgs((string)orgs.Items[0] + "\n새5\n" + (string)orgs.Items[1] + "\n새6");
+        Check("편집: 이미 있는 기관은 빼고 새 기관만 이어서 넣고 고름", (string)orgs.Items[31] == "새5" && (string)orgs.Items[32] == "새6" && picked() == "31,32", picked());
+        look(0, 100); ed3.AddOrgs("새7");
+        Check("편집: 화면 밖 가운데에 넣어도 보임", (string)orgs.Items[101] == "새7" && picked() == "101" && visible(101), picked() + " top " + orgs.TopIndex);
         int cj = ed3.Regions.SelectedIndex; ed3.Regions.SelectedIndex = cj + 1; ed3.Regions.SelectedIndex = cj;
         Check("편집: 지역을 바꾸면 맨 위부터", orgs.TopIndex == 0, "top " + orgs.TopIndex);
         var all = new List<Control> { ed3 };
@@ -81,7 +89,65 @@ static partial class Tests
         bool inside = hint != null;
         for (Control c = hint; inside && c.Parent != null; c = c.Parent)
             inside = c.Left >= 0 && c.Top >= 0 && c.Right <= c.Parent.ClientSize.Width && c.Bottom <= c.Parent.ClientSize.Height;
-        Check("편집: 최소 크기에서 안내 문구가 잘리지 않음", inside && ed3.Size == ed3.MinimumSize && hint.Height >= hint.GetPreferredSize(new Size(hint.MaximumSize.Width, 0)).Height, hint == null ? "라벨 없음" : hint.Bounds + " / " + hint.Parent.ClientSize);
+        Check("편집: 최소 크기에서 안내 문구가 잘리지 않음", inside && ed3.Size == ed3.MinimumSize && hint.Height >= hint.GetPreferredSize(new Size(hint.Width, 0)).Height, hint == null ? "라벨 없음" : hint.Bounds + " / " + hint.Parent.ClientSize);
+        Check("편집: 안내 문구는 목록 너비만큼 펼쳐 줄바꿈", hint != null && hint.Width >= orgs.Width - 1 && orgs.ClientSize.Height >= 5 * orgs.ItemHeight, hint == null ? "라벨 없음" : hint.Width + " / " + orgs.Width + ", 목록 높이 " + orgs.ClientSize.Height);
         ed3.Close();
+
+        // 끌어서 옮기기
+        var ed4 = new OrgEditorForm(OrgData.LoadDefault()); ShowOffscreen(ed4);
+        var o4 = ed4.Orgs;
+        ed4.AddRegion("시험");
+        Func<string> items = () => string.Join("|", o4.Items.Cast<string>());
+        Func<string> sel4 = () => string.Join(",", o4.SelectedIndices.Cast<int>());
+        Action<int[]> reset = s =>
+        {
+            o4.SelectedIndices.Clear(); for (int i = 0; i < o4.Items.Count; i++) o4.SetSelected(i, true); ed4.DeleteOrgs();
+            o4.SelectedIndices.Clear(); ed4.AddOrgs("가\n나\n다\n라\n마");
+            o4.SelectedIndices.Clear(); foreach (int i in s) o4.SetSelected(i, true);
+        };
+        reset(new[] { 3 }); ed4.MoveOrgsTo(1);
+        Check("끌기: 한 줄을 위로", items() == "가|라|나|다|마" && sel4() == "1", items() + " / " + sel4());
+        reset(new[] { 0, 2 }); ed4.MoveOrgsTo(5);
+        Check("끌기: 떨어진 두 줄을 맨 아래로 모음", items() == "나|라|마|가|다" && sel4() == "3,4", items() + " / " + sel4());
+        foreach (int t in new[] { 1, 2, 3 })
+        {
+            reset(new[] { 1, 2 }); ed4.MoveOrgsTo(t);
+            Check("끌기: 제자리에 놓으면 그대로 (" + t + ")", items() == "가|나|다|라|마" && sel4() == "1,2", items() + " / " + sel4());
+        }
+        reset(new[] { 1 }); ed4.MoveOrgsTo(-1); ed4.MoveOrgsTo(6);
+        Check("끌기: 범위 밖은 그대로", items() == "가|나|다|라|마" && sel4() == "1", items() + " / " + sel4());
+        o4.SelectedIndices.Clear(); ed4.MoveOrgsTo(0);
+        Check("끌기: 선택이 없으면 그대로", items() == "가|나|다|라|마", items());
+        int h = o4.ItemHeight;
+        Check("끌기: 놓일 자리", ed4.OrgDropIndex(new Point(5, 1)) == 0 && ed4.OrgDropIndex(new Point(5, h - 2)) == 1
+            && ed4.OrgDropIndex(new Point(5, h * 2 + h / 2 + 1)) == 3 && ed4.OrgDropIndex(new Point(5, h * 5 + 5)) == 5,
+            ed4.OrgDropIndex(new Point(5, 1)) + "," + ed4.OrgDropIndex(new Point(5, h - 2)) + "," + ed4.OrgDropIndex(new Point(5, h * 5 + 5)));
+
+        // 고른 줄을 조합키 없이 누르면 선택 유지, 끌지 않고 떼면 그 줄만
+        reset(new[] { 1, 2 });
+        Func<int, IntPtr> at = row => (IntPtr)(((row * h + h / 2) << 16) | 5);
+        SendMessage(o4.Handle, 0x201, (IntPtr)1, at(2));
+        Check("끌기: 고른 줄을 누르면 선택 유지", sel4() == "1,2", sel4());
+        SendMessage(o4.Handle, 0x202, IntPtr.Zero, at(2));
+        Check("끌기: 끌지 않고 떼면 그 줄만", sel4() == "2", sel4());
+        SendMessage(o4.Handle, 0x201, (IntPtr)1, at(4)); SendMessage(o4.Handle, 0x202, IntPtr.Zero, at(4));
+        Check("끌기: 고르지 않은 줄을 누르면 그 줄만", sel4() == "4", sel4());
+
+        // 자기 목록에서 시작한 끌기만 받는다
+        MethodInfo dragOver = typeof(Control).GetMethod("OnDragOver", BindingFlags.NonPublic | BindingFlags.Instance);
+        var foreign = new DragEventArgs(new DataObject(DataFormats.Text, "가"), 1, 0, 0, DragDropEffects.All, DragDropEffects.Move);
+        dragOver.Invoke(o4, new object[] { foreign });
+        Check("끌기: 다른 데이터는 받지 않음", foreign.Effect == DragDropEffects.None, foreign.Effect.ToString());
+        var other = new DragListBox();
+        var stranger = new DragEventArgs(new DataObject(typeof(DragListBox).FullName, other), 1, 0, 0, DragDropEffects.All, DragDropEffects.Move);
+        dragOver.Invoke(o4, new object[] { stranger });
+        Check("끌기: 다른 목록의 끌기는 받지 않음", stranger.Effect == DragDropEffects.None, stranger.Effect.ToString());
+        other.Dispose();
+
+        reset(new[] { 0 }); ed4.MoveOrgsTo(5); ed4.SaveAndClose();
+        Check("끌기: 저장하면 옮긴 순서가 결과에 담김", ed4.Result != null && string.Join("|", ed4.Result.Find("시험").Orgs) == "나|다|라|마|가");
     }
+
+    [DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 }
