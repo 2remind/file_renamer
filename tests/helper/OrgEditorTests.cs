@@ -29,6 +29,7 @@ static partial class Tests
         ed.MoveRegion(-1); Check("편집: 지역 위로", (string)ed.Regions.Items[9] == "고등" && (string)ed.Regions.Items[10] == "단양");
         ed.DeleteRegion(); Check("편집: 지역 삭제", ed.Regions.Items.Count == 10 && !ed.Regions.Items.Contains("고등"));
         var x = Path.Combine(dir, "편집.xlsx"); MakeXlsx(x, "Sheet1", new[]{ new[]{"지역","기관"}, new[]{"가","가초"} });
+        ed.ShowImportGuide = () => true; ed.AskImportMode = n => OrgImportChoice.Replace;
         ed.PickXlsx = () => x; ed.ImportXlsx(); Check("편집: 엑셀에서 불러오기", ed.Regions.Items.Count == 1 && (string)ed.Orgs.Items[0] == "가초");
         string said = null; ed.Notify = m => said = m;
         File.WriteAllText(Path.Combine(dir, "가짜.xlsx"), "not zip");
@@ -38,10 +39,9 @@ static partial class Tests
         using (new FileStream(Path.Combine(dir, "열림.xlsx"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             ed.ImportXlsx();
         Check("편집: 엑셀에서 열려 있으면 안내", said == "엑셀에서 열려 있으면 닫고 다시 시도해 주세요." && ed.Regions.Items.Count == 1, said);
-        bool asked = false; ed.Confirm = q => { asked = true; return false; }; ed.PickXlsx = () => x; ed.ImportXlsx();
-        Check("편집: 확인에서 아니오면 불러오지 않음", asked && ed.Regions.Items.Count == 1);
-        ed.Confirm = _ => true;
         ed.ResetDefault(); ed.SaveAndClose(); Check("편집: 기본값으로 후 저장", ed.Result != null && ed.Result.Regions.Count == 10);
+
+        OrgImportTests(dir);
 
         var src = OrgData.LoadDefault();
         var ed2 = new OrgEditorForm(src); ed2.Confirm = _ => true; ShowOffscreen(ed2);
@@ -189,6 +189,105 @@ static partial class Tests
 
         reset(new[] { 0 }); ed4.MoveOrgsTo(5); ed4.SaveAndClose();
         Check("끌기: 저장하면 옮긴 순서가 결과에 담김", ed4.Result != null && string.Join("|", ed4.Result.Find("시험").Orgs) == "나|다|라|마|가");
+    }
+
+    static void OrgImportTests(string dir)
+    {
+        var x = Path.Combine(dir, "추가.xlsx");
+        MakeXlsx(x, "기관현황", new[]{ new[]{"지역","기관"}, new[]{"가","가초"}, new[]{"나","나초"}, new[]{"나","새초"}, new[]{"다","다초"} });
+        Func<OrgEditorForm> open = () =>
+        {
+            var f = new OrgEditorForm(OrgData.FromTsv("가\t가초\n나\t나초\n나\t내초\n"));
+            f.Confirm = q => { Check("불러오기: 예전 확인 질문은 없음", false, q); return false; };
+            f.Notify = m => Check("불러오기: 알림 없음", false, m);
+            f.ShowImportGuide = () => true; f.PickXlsx = () => x;
+            ShowOffscreen(f);
+            f.Regions.SelectedIndex = 1;
+            return f;
+        };
+        Func<OrgEditorForm, string> saved = f => { f.SaveAndClose(); return f.Result.ToTsv(); };
+        const string before = "가\t가초\n나\t나초\n나\t내초\n";
+
+        var e1 = open(); bool picked = false;
+        e1.ShowImportGuide = () => false; e1.PickXlsx = () => { picked = true; return x; };
+        e1.AskImportMode = n => OrgImportChoice.Replace; e1.ImportXlsx();
+        Check("불러오기: 안내에서 취소하면 파일을 묻지 않음", !picked && saved(e1) == before);
+
+        var e2 = open(); int count = -1;
+        e2.AskImportMode = n => { count = n; return OrgImportChoice.AddNew; }; e2.ImportXlsx();
+        Check("불러오기: 새 기관 수를 알려 줌", count == 2, count.ToString());
+        Check("불러오기: 추가해도 보던 지역 유지", (string)e2.Regions.SelectedItem == "나" && string.Join("|", e2.Orgs.Items.Cast<string>()) == "나초|새초|내초", e2.Regions.SelectedItem + "");
+        Check("불러오기: 추가 결과 알림", AllControls(e2).OfType<Label>().Any(l => l.Text == "새 기관 2곳을 추가했습니다."));
+        string merged = saved(e2);
+        Check("불러오기: 새 기관만 추가", merged == "가\t가초\n나\t나초\n나\t새초\n나\t내초\n다\t다초\n", merged);
+
+        var e3 = open(); e3.AskImportMode = n => OrgImportChoice.Replace; e3.ImportXlsx();
+        Check("불러오기: 전체 바꾸기", saved(e3) == "가\t가초\n나\t나초\n나\t새초\n다\t다초\n");
+
+        var e4 = open(); e4.AskImportMode = n => OrgImportChoice.Cancel; e4.ImportXlsx();
+        Check("불러오기: 선택에서 취소하면 그대로", saved(e4) == before);
+
+        // 양식 저장
+        var template = Path.Combine(dir, "직제 양식.xlsx");
+        var e5 = open(); e5.AddRegion("A&B"); e5.AddOrgs("<초> \"따옴표\"");
+        e5.PickSavePath = () => template; e5.SaveTemplate();
+        var rows = XlsxReader.ReadRows(template);
+        Check("양식: 1행은 제목", rows[0].Length == 2 && rows[0][0] == "지역" && rows[0][1] == "기관");
+        Check("양식: 편집 중인 직제를 왕복", OrgData.FromRows(rows).ToTsv() == before + "A&B\t<초> \"따옴표\"\n", OrgData.FromRows(rows).ToTsv());
+        e5.PickSavePath = () => null; e5.SaveTemplate();
+        Check("양식: 위치를 고르지 않으면 아무것도 안 함", XlsxReader.ReadRows(template).Count == rows.Count);
+
+        string said = null; e5.Notify = m => said = m; e5.PickSavePath = () => template;
+        using (new FileStream(template, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            e5.SaveTemplate();
+        Check("양식: 쓰기 실패는 알림", said != null && said.Contains("저장하지 못했습니다"), said);
+        Check("양식: 실패해도 이전 파일이 남고 임시 파일 없음", XlsxReader.ReadRows(template).Count == rows.Count && !File.Exists(template + ".tmp"));
+        said = null; e5.PickSavePath = () => Path.Combine(dir, "없는폴더", "a.xlsx"); e5.SaveTemplate();
+        Check("양식: 없는 폴더도 알림", said != null, said);
+        e5.Close();
+
+        var e6 = new OrgEditorForm(new OrgData()); e6.PickSavePath = () => template; e6.SaveTemplate();
+        var sample = OrgData.FromRows(XlsxReader.ReadRows(template)).ToTsv();
+        Check("양식: 직제가 비면 예시 두 줄", sample == "청주\t○○초\n청주\t△△초\n", sample);
+        e6.Dispose();
+
+        // 안내창·선택창
+        int templates = 0;
+        using (var g = new OrgImportGuideForm(() => templates++))
+        {
+            ShowOffscreen(g);
+            var labels = AllControls(g).OfType<Label>().Select(l => l.Text).ToList();
+            Check("안내창: 설명과 예시 표", labels.Contains("1행은 제목, A열은 지역, B열은 기관 이름입니다. 위에서부터 직제순으로 적어 주세요.")
+                && new[] { "지역", "기관", "청주", "○○초", "△△초" }.All(labels.Contains), string.Join("/", labels));
+            AllControls(g).OfType<Button>().First(b => b.Text == "양식 저장").PerformClick();
+            Check("안내창: 양식 저장을 눌러도 창은 남음", templates == 1 && g.Visible && g.DialogResult == DialogResult.None);
+            AllControls(g).OfType<Button>().First(b => b.Text == "파일 고르기").PerformClick();
+            Check("안내창: 파일 고르기는 OK", g.DialogResult == DialogResult.OK);
+            Check("안내창: 취소 단추", g.CancelButton != null && ((Button)g.CancelButton).Text == "취소");
+        }
+        using (var m = new OrgImportModeForm(3))
+        {
+            ShowOffscreen(m);
+            Check("선택창: 새 기관 수와 기본 선택", AllControls(m).OfType<Label>().Any(l => l.Text.Contains("새 기관 3곳")) && m.AddRadio.Checked && m.AddRadio.Text == "새 기관만 추가"
+                && m.ReplaceRadio.Text == "전체 바꾸기 (엑셀에 없는 지역·기관은 사라집니다)");
+            m.Close();
+            Check("선택창: 닫으면 취소", m.Choice == OrgImportChoice.Cancel);
+        }
+        foreach (bool replace in new[] { false, true })
+            using (var m = new OrgImportModeForm(0))
+            {
+                ShowOffscreen(m);
+                if (replace) m.ReplaceRadio.Checked = true;
+                ((Button)m.AcceptButton).PerformClick();
+                Check("선택창: 확인 " + replace, m.Choice == (replace ? OrgImportChoice.Replace : OrgImportChoice.AddNew), m.Choice + "");
+            }
+    }
+
+    static List<Control> AllControls(Control root)
+    {
+        var all = new List<Control> { root };
+        for (int i = 0; i < all.Count; i++) all.AddRange(all[i].Controls.Cast<Control>());
+        return all;
     }
 
     [DllImport("user32.dll")]

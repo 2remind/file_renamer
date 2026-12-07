@@ -62,17 +62,17 @@ namespace FileRenamer
             Controls.Add(root);
         }
 
-        static Label NewLabel(string text)
+        internal static Label NewLabel(string text)
         {
             return new Label { Text = text, AutoSize = true, Margin = new Padding(3, 0, 3, 6) };
         }
 
-        static RadioButton NewRadio(string text)
+        internal static RadioButton NewRadio(string text)
         {
             return new RadioButton { Text = text, AutoSize = true };
         }
 
-        static Button NewButton(string text)
+        internal static Button NewButton(string text)
         {
             return new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6, 2, 6, 2) };
         }

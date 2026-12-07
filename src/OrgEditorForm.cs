@@ -15,6 +15,9 @@ namespace FileRenamer
         public DragListBox Orgs;
         public Func<string, bool> Confirm;
         public Func<string> PickXlsx;
+        public Func<bool> ShowImportGuide;   // [파일 고르기]면 true
+        public Func<int, OrgImportChoice> AskImportMode;   // 인자는 새 기관 수
+        public Func<string> PickSavePath;
         public Func<string, string, string> Ask;   // (질문, 처음 값) -> 입력값, 취소하면 null
         public Action<string> Notify;
         public OrgData Result;
@@ -31,6 +34,9 @@ namespace FileRenamer
             Confirm = q => MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
             Notify = m => MessageBox.Show(this, m, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             PickXlsx = PickXlsxDialog;
+            PickSavePath = PickSaveDialog;
+            ShowImportGuide = () => { using (var f = new OrgImportGuideForm(SaveTemplate)) return f.ShowDialog(this) == DialogResult.OK; };
+            AskImportMode = added => { using (var f = new OrgImportModeForm(added)) { f.ShowDialog(this); return f.Choice; } };
             Ask = AskDialog;
 
             Text = "직제 편집";
@@ -325,19 +331,46 @@ namespace FileRenamer
 
         public void ImportXlsx()
         {
+            if (!ShowImportGuide()) return;
             string path = PickXlsx();
             if (string.IsNullOrEmpty(path)) return;
-            if (!Confirm("엑셀의 직제로 전체를 바꿉니다. 계속할까요?")) return;
             OrgData loaded;
             try { loaded = OrgData.FromRows(XlsxReader.ReadRows(path)); }
             catch (InvalidDataException e) { Notify(e.Message); return; }
             catch (IOException) { Notify("엑셀에서 열려 있으면 닫고 다시 시도해 주세요."); return; }
             catch (UnauthorizedAccessException) { Notify("엑셀에서 열려 있으면 닫고 다시 시도해 주세요."); return; }
             if (loaded.Regions.Count == 0) { Notify("엑셀에서 지역과 기관을 찾지 못했습니다. A열에 지역, B열에 기관을 적었는지 확인하세요."); return; }
-            Say("");
-            data = loaded;
-            RefillRegions(0);
+            int added = OrgData.Missing(loaded, data).Count;
+            OrgImportChoice choice = AskImportMode(added);
+            if (choice == OrgImportChoice.AddNew)
+            {
+                string viewed = CurrentRegion() == null ? null : CurrentRegion().Name;
+                data = OrgData.Merge(data, loaded, null);
+                RefillRegions(data.Regions.FindIndex(r => r.Name == viewed));
+                Say("새 기관 " + added + "곳을 추가했습니다.");
+            }
+            else if (choice == OrgImportChoice.Replace)
+            {
+                Say("");
+                data = loaded;
+                RefillRegions(0);
+            }
         }
+
+        // 편집 중인 직제를 채운 엑셀 양식을 저장한다.
+        public void SaveTemplate()
+        {
+            string path = PickSavePath();
+            if (string.IsNullOrEmpty(path)) return;
+            List<string[]> rows = data.Regions.SelectMany(r => r.Orgs.Select(o => new[] { r.Name, o })).ToList();
+            if (rows.Count == 0) rows.AddRange(new[] { new[] { "청주", "○○초" }, new[] { "청주", "△△초" } });
+            rows.Insert(0, new[] { "지역", "기관" });
+            try { XlsxWriter.Write(path, rows); }
+            catch (IOException) { Notify(TemplateFailed); }
+            catch (UnauthorizedAccessException) { Notify(TemplateFailed); }
+        }
+
+        const string TemplateFailed = "양식을 저장하지 못했습니다. 엑셀에서 열려 있으면 닫거나 다른 위치를 골라 주세요.";
 
         public void ResetDefault()
         {
@@ -362,6 +395,17 @@ namespace FileRenamer
             {
                 d.Title = "직제 엑셀 파일 고르기";
                 d.Filter = "엑셀 파일 (*.xlsx)|*.xlsx";
+                return d.ShowDialog() == DialogResult.OK ? d.FileName : null;
+            }
+        }
+
+        static string PickSaveDialog()
+        {
+            using (SaveFileDialog d = new SaveFileDialog())
+            {
+                d.Title = "직제 엑셀 양식 저장";
+                d.Filter = "엑셀 파일 (*.xlsx)|*.xlsx";
+                d.FileName = "직제 양식.xlsx";
                 return d.ShowDialog() == DialogResult.OK ? d.FileName : null;
             }
         }

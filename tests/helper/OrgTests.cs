@@ -53,8 +53,27 @@ static partial class Tests
                 using (var w = new StreamWriter(zip.CreateEntry(kv.Key).Open(), new UTF8Encoding(false))) w.Write(kv.Value);
     }
 
+    static void XlsxWriterTests(string dir)
+    {
+        var path = Path.Combine(dir, "쓰기.xlsx");
+        var rows = new List<string[]> { new[]{"지역","기관"}, new[]{"A&B","<초> \"따\" '옴'"}, new[]{"청주","남성유"}, new[]{"","둘째 칸만"} };
+        File.WriteAllText(path, "이전 파일");
+        XlsxWriter.Write(path, rows);
+        var read = XlsxReader.ReadRows(path);
+        Check("xlsx 쓰기: 왕복", read.Count == rows.Count && read.Select((r, i) => r.SequenceEqual(rows[i])).All(ok => ok), string.Join("/", read.Select(r => string.Join("|", r))));
+        using (var zip = ZipFile.OpenRead(path))
+        {
+            var names = zip.Entries.Select(e => e.FullName).ToList();
+            Check("xlsx 쓰기: 필요한 부분", new[] { "[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml" }.All(names.Contains), string.Join(" ", names));
+            using (var sr = new StreamReader(zip.GetEntry("xl/workbook.xml").Open()))
+                Check("xlsx 쓰기: 시트 이름", sr.ReadToEnd().Contains("name=\"기관현황\""));
+        }
+        Check("xlsx 쓰기: 임시 파일 없음", !File.Exists(path + ".tmp"));
+    }
+
     static void OrgDataTests(string dir)
     {
+        XlsxWriterTests(dir);
         var rows = new List<string[]> {
             new[]{"지역","기관명","부서명"}, new[]{"청주","청주교육지원청","행정과"}, new[]{"청주","남성유"},
             new[]{"제천","제천학생회관"}, new[]{"제천","제천학생회관"}, new[]{"",""}, new[]{"청주","덕성유"} };
