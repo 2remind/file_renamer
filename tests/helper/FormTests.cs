@@ -121,15 +121,18 @@ static partial class Tests
     static void ScreenShot()
     {
         string dir = NewTempDir();
+        // 예시 파일은 저장소 안의 dist/test/예시 폴더에 둔다(폴더 열에 사용자 경로가 보이지 않게).
+        string here = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        string src = Path.Combine(here, "예시 폴더");
+        if (Directory.Exists(src)) Directory.Delete(src, true);
         try
         {
-            string src = Path.Combine(dir, "제출");
             Directory.CreateDirectory(src);
             string[] names = { "계획서_남성초.hwp", "덕성유치원 계획서.hwp", "계획서(오타).hwp", "청주중앙초_계획서.hwpx",
                 "계획서-산남유.pdf", "운영계획서 청주교육지원청.hwp", "계획서_서원유 최종.hwp", "계획서 동남유.hwp" };
             foreach (string n in names) File.WriteAllText(Path.Combine(src, n), "x");
             var form = new MainForm(new OrgStore(Path.Combine(dir, "orgs.xml")), Path.Combine(dir, "settings.xml"));
-            form.Confirm = _ => true; form.Notify = m => { };
+            form.Confirm = _ => true; form.Notify = m => { }; form.NotifyError = m => { };
             ShowOffscreen(form);
             form.Model.AddPaths(new[]{ src });
             form.FindBox.Text = "계획서"; form.WithBox.Text = "결과"; form.DoReplace();
@@ -137,7 +140,6 @@ static partial class Tests
             form.Grid.SelectedIndices.Add(1);
             form.Tabs.SelectedIndex = 4;
             Application.DoEvents();
-            string here = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             using (var shot = new Bitmap(form.Width, form.Height))
             {
                 form.DrawToBitmap(shot, new Rectangle(0, 0, form.Width, form.Height));
@@ -156,6 +158,10 @@ static partial class Tests
             }
             ed.Close();
         }
-        finally { Directory.Delete(dir, true); }
+        finally
+        {
+            Directory.Delete(dir, true);
+            if (Directory.Exists(src)) Directory.Delete(src, true);
+        }
     }
 }
