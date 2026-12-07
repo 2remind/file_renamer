@@ -22,6 +22,7 @@ namespace FileRenamer
         TextBox pasteBox;
         Label message;
         bool refilling;
+        OrgRegion shown;   // 기관 목록에 채워 둔 지역
 
         public OrgEditorForm(OrgData source)
         {
@@ -126,7 +127,7 @@ namespace FileRenamer
             t.Controls.Add(pasteBox, 0, 2);
             t.Controls.Add(Row(
                 Btn("추가", (s, e) => { AddOrgs(pasteBox.Text); pasteBox.Clear(); }),
-                new Label { Text = "한 줄에 하나씩 붙여 넣으세요. 엑셀에서 복사해도 됩니다.", AutoSize = true, Margin = new Padding(6, 8, 3, 0) }), 0, 3);
+                new Label { Text = "고른 기관 아래에 들어갑니다(없으면 맨 아래). 한 줄에 하나씩, 엑셀에서 복사해도 됩니다.", AutoSize = true, MaximumSize = new Size(265, 0), Margin = new Padding(6, 3, 3, 0) }), 0, 3);
             g.Controls.Add(t);
             return g;
         }
@@ -161,11 +162,22 @@ namespace FileRenamer
         void RefillOrgs(IList<int> select)
         {
             OrgRegion r = CurrentRegion();
+            int top = r == shown ? Orgs.TopIndex : 0;   // 같은 지역이면 보던 위치 유지
+            shown = r;
             Orgs.BeginUpdate();
             Orgs.Items.Clear();
             if (r != null) foreach (string o in r.Orgs) Orgs.Items.Add(o);
             if (select != null) foreach (int i in select) if (i >= 0 && i < Orgs.Items.Count) Orgs.SetSelected(i, true);
+            if (Orgs.Items.Count > 0) Orgs.TopIndex = Math.Min(top, Orgs.Items.Count - 1);
             Orgs.EndUpdate();
+        }
+
+        // first~last 줄이 화면 밖일 때만 최소한으로 스크롤한다. 화면보다 길면 first를 맨 위에 둔다.
+        void EnsureVisible(int first, int last)
+        {
+            int rows = Math.Max(1, Orgs.ClientSize.Height / Orgs.ItemHeight);
+            if (first < Orgs.TopIndex || last - first >= rows) Orgs.TopIndex = first;
+            else if (last >= Orgs.TopIndex + rows) Orgs.TopIndex = last - rows + 1;
         }
 
         // ---------- 지역 ----------
@@ -222,16 +234,22 @@ namespace FileRenamer
             OrgRegion r = CurrentRegion();
             if (r == null) { Say("먼저 지역을 고르세요."); return; }
             int skipped = 0;
+            // 고른 줄 중 가장 아래 다음에, 고른 줄이 없으면 맨 끝에 넣는다.
+            int first = Orgs.SelectedIndices.Count > 0 ? Orgs.SelectedIndices.Cast<int>().Max() + 1 : r.Orgs.Count;
+            List<int> added = new List<int>();
             foreach (string line in (multiline ?? "").Replace("\r", "").Split('\n'))
             {
                 string o = line.Trim();
                 if (o == "") continue;
                 if (r.Orgs.Contains(o)) { skipped++; continue; }
-                r.Orgs.Add(o);
+                int at = first + added.Count;
+                r.Orgs.Insert(at, o);
+                added.Add(at);
             }
             Say(skipped > 0 ? "이미 있는 기관 " + skipped + "곳은 건너뛰었습니다." : "");
-            RefillOrgs(null);
-            if (Orgs.Items.Count > 0) Orgs.TopIndex = Orgs.Items.Count - 1;   // 새로 넣은 기관이 보이게
+            if (added.Count == 0) return;
+            RefillOrgs(added);
+            EnsureVisible(first, added[added.Count - 1]);   // 새로 넣은 기관이 보이게
         }
 
         public void EditOrg(string name)
@@ -277,6 +295,7 @@ namespace FileRenamer
                 moved.Add(i + delta);
             }
             RefillOrgs(moved);
+            EnsureVisible(moved.Min(), moved.Max());
         }
 
         // ---------- 전체 ----------

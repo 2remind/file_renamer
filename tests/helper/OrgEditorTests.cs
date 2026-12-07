@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Drawing;
+using System.Windows.Forms;
 using FileRenamer;
 
 static partial class Tests
@@ -11,7 +13,7 @@ static partial class Tests
         var ed = new OrgEditorForm(OrgData.LoadDefault()); ed.Confirm = _ => true; ed.Notify = m => { }; ShowOffscreen(ed);
         ed.AddRegion("고교"); ed.AddOrgs("청주고\r\n\r\n 충주고 \r\n청주고");
         Check("편집: 지역 추가·여러 줄 붙여넣기", ed.Regions.Items.Count == 11 && string.Join("|", ed.Orgs.Items.Cast<string>()) == "청주고|충주고");
-        ed.Orgs.SelectedIndex = 1; ed.MoveOrgs(-1); Check("편집: 기관 위로", (string)ed.Orgs.Items[0] == "충주고");
+        ed.Orgs.SelectedIndices.Clear(); ed.Orgs.SelectedIndex = 1; ed.MoveOrgs(-1); Check("편집: 기관 위로", (string)ed.Orgs.Items[0] == "충주고");
         ed.MoveOrgs(-1); Check("편집: 맨 위에서 더 위로는 그대로", (string)ed.Orgs.Items[0] == "충주고");
         ed.MoveOrgs(1); Check("편집: 기관 아래로", (string)ed.Orgs.Items[1] == "충주고");
         ed.AddRegion("고교"); Check("편집: 같은 지역 거부", ed.Regions.Items.Count == 11);
@@ -43,5 +45,43 @@ static partial class Tests
         var ed2 = new OrgEditorForm(src); ed2.Confirm = _ => true; ShowOffscreen(ed2);
         ed2.AddRegion("새"); ed2.Close();
         Check("편집: 닫기만 하면 결과 없음, 원본 그대로", ed2.Result == null && src.Regions.Count == 10);
+
+        var ed3 = new OrgEditorForm(OrgData.LoadDefault()); ShowOffscreen(ed3);
+        ed3.Regions.SelectedIndex = ed3.Regions.Items.IndexOf("청주");
+        var orgs = ed3.Orgs;
+        Func<string> picked = () => string.Join(",", orgs.SelectedIndices.Cast<int>());
+        Func<int, bool> visible = i => i >= orgs.TopIndex && (i - orgs.TopIndex + 1) * orgs.ItemHeight <= orgs.ClientSize.Height;
+        // 여러 줄 선택 목록에서 SelectedIndex 대입은 선택을 더하므로, 먼저 비운다.
+        Action<int, int> look = (top, sel) => { orgs.SelectedIndices.Clear(); orgs.TopIndex = top; orgs.SelectedIndex = sel; };
+        orgs.SelectedIndex = 20; ed3.AddOrgs("새1\n새2");
+        Check("편집: 고른 기관 아래에 추가", (string)orgs.Items[21] == "새1" && (string)orgs.Items[22] == "새2" && picked() == "21,22", picked());
+        ed3.AddOrgs("새3");
+        Check("편집: 이어서 추가하면 그 아래", (string)orgs.Items[23] == "새3" && picked() == "23", picked());
+        orgs.SelectedIndices.Clear(); ed3.AddOrgs("끝");
+        int last = orgs.Items.Count - 1;
+        Check("편집: 선택이 없으면 맨 끝에 추가하고 보임", (string)orgs.Items[last] == "끝" && picked() == last.ToString() && visible(last), picked() + " top " + orgs.TopIndex);
+        look(90, 100); ed3.MoveOrgs(-1);
+        Check("편집: 위로 옮겨도 보던 위치 유지", orgs.TopIndex == 90 && picked() == "99", picked() + " top " + orgs.TopIndex);
+        look(90, 90); ed3.MoveOrgs(-1);
+        Check("편집: 화면 위로 벗어나면 따라감", orgs.TopIndex == 89 && picked() == "89", picked() + " top " + orgs.TopIndex);
+        int bottom = 90 + orgs.ClientSize.Height / orgs.ItemHeight - 1;
+        look(90, bottom); ed3.MoveOrgs(1);
+        Check("편집: 화면 아래로 벗어나면 따라감", orgs.TopIndex == 91 && picked() == (bottom + 1).ToString(), picked() + " top " + orgs.TopIndex);
+        look(90, 100); ed3.DeleteOrgs();
+        Check("편집: 삭제 뒤 보던 위치 유지", orgs.TopIndex == 90 && picked() == "100", picked() + " top " + orgs.TopIndex);
+        ed3.EditOrg("고침");
+        Check("편집: 고치기 뒤 보던 위치 유지", orgs.TopIndex == 90 && (string)orgs.Items[100] == "고침", "top " + orgs.TopIndex);
+        look(90, 100); int count = orgs.Items.Count; ed3.AddOrgs((string)orgs.Items[0] + "\n" + (string)orgs.Items[1]);
+        Check("편집: 이미 있는 기관만 넣으면 그대로", orgs.Items.Count == count && picked() == "100" && orgs.TopIndex == 90, picked() + " top " + orgs.TopIndex);
+        int cj = ed3.Regions.SelectedIndex; ed3.Regions.SelectedIndex = cj + 1; ed3.Regions.SelectedIndex = cj;
+        Check("편집: 지역을 바꾸면 맨 위부터", orgs.TopIndex == 0, "top " + orgs.TopIndex);
+        var all = new List<Control> { ed3 };
+        for (int i = 0; i < all.Count; i++) all.AddRange(all[i].Controls.Cast<Control>());
+        var hint = all.OfType<Label>().FirstOrDefault(l => l.Text == "고른 기관 아래에 들어갑니다(없으면 맨 아래). 한 줄에 하나씩, 엑셀에서 복사해도 됩니다.");
+        bool inside = hint != null;
+        for (Control c = hint; inside && c.Parent != null; c = c.Parent)
+            inside = c.Left >= 0 && c.Top >= 0 && c.Right <= c.Parent.ClientSize.Width && c.Bottom <= c.Parent.ClientSize.Height;
+        Check("편집: 최소 크기에서 안내 문구가 잘리지 않음", inside && ed3.Size == ed3.MinimumSize && hint.Height >= hint.GetPreferredSize(new Size(hint.MaximumSize.Width, 0)).Height, hint == null ? "라벨 없음" : hint.Bounds + " / " + hint.Parent.ClientSize);
+        ed3.Close();
     }
 }
