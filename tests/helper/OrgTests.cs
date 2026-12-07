@@ -96,5 +96,7 @@ static partial class Tests
         var s = Settings.Load(sp); Check("설정: 기본값", s.Region == "청주" && s.OrgOrder && s.Separator == "_" && s.Digits == 0);
         s.Region = "단양"; s.Separator = ""; s.MoveDir = @"D:\정리"; s.Save(sp);
         var s2 = Settings.Load(sp); Check("설정: 저장·다시 읽기", s2.Region == "단양" && s2.Separator == "" && s2.MoveDir == @"D:\정리");
+        s.Separator = " "; s.Save(sp);
+        Check("설정: 공백 구분자 유지", Settings.Load(sp).Separator == " ");
     }
 }

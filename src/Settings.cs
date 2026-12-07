@@ -30,7 +30,7 @@ namespace FileRenamer
             try
             {
                 if (!File.Exists(path)) return s;
-                XElement e = XDocument.Load(path).Root;
+                XElement e = XDocument.Load(path, LoadOptions.PreserveWhitespace).Root;
                 if (e == null || e.Name != "settings") return new Settings();
                 s.Region = Str(e, "region", s.Region);
                 s.OrgOrder = Bool(e, "orgOrder", s.OrgOrder);
