@@ -123,6 +123,15 @@ static partial class Tests
             && !sf.RegionBox.Items.Contains("단양") && (string)sf.RegionBox.SelectedItem == "청주", sfWarn);
         sf.Close();
 
+        // 읽지 못하는 직제 파일은 편집해서 저장해도 덮어쓰지 않고 알린다
+        string brokenSave = Path.Combine(dir, "broken_save.xml");
+        File.WriteAllText(brokenSave, "망가진 파일");
+        var bs = new MainForm(new OrgStore(brokenSave), Path.Combine(dir, "save_settings.xml"));
+        string bsWarn = null; bs.Notify = m => { }; bs.NotifyError = m => bsWarn = m; ShowOffscreen(bs);
+        bs.EditOrgs = d => d.Clone(); bs.DoEditOrgs();
+        Check("화면: 망가진 직제 파일은 저장해도 그대로", bsWarn != null && bsWarn.Contains("저장하지 못했습니다") && File.ReadAllText(brokenSave) == "망가진 파일", bsWarn);
+        bs.Close();
+
         // 저장한 창 크기가 화면보다 크면 화면 작업 영역에 맞춘다
         string bigPath = Path.Combine(dir, "big_settings.xml");
         var big = new Settings(); big.Width = 20000; big.Height = 20000; big.Save(bigPath);

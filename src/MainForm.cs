@@ -346,7 +346,7 @@ namespace FileRenamer
             try { orgStore.Save(edited); }
             catch (Exception e)
             {
-                if (e is IOException || e is UnauthorizedAccessException) saveError = e.Message;
+                if (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException) saveError = e.Message;
                 else throw;
             }
             orgData = edited;

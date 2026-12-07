@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 
@@ -71,12 +72,84 @@ namespace FileRenamer
 
         public static OrgData LoadDefault()
         {
-            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("FileRenamer.orgs_default.tsv"))
+            return LoadResource("FileRenamer.orgs_default.tsv");
+        }
+
+        // 1.0.0의 기본 직제. 기준을 담지 않은 직제 파일의 기준이다.
+        public static OrgData LoadLegacyDefault()
+        {
+            return LoadResource("FileRenamer.orgs_1.0.0.tsv");
+        }
+
+        static OrgData LoadResource(string name)
+        {
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
             {
                 if (s == null) return new OrgData();
                 using (StreamReader sr = new StreamReader(s, new UTF8Encoding(false)))
                     return FromTsv(sr.ReadToEnd());
             }
+        }
+
+        // 내 직제에 새 직제의 새 지역·기관만 넣는다. 기준에 있는데 내게 없는 것은 내가 지운 것이라 넣지 않는다.
+        public static OrgData Merge(OrgData mine, OrgData incoming, OrgData baseline)
+        {
+            OrgData result = mine.Clone();
+            List<string> regionOrder = incoming.Regions.Select(r => r.Name).ToList();
+            for (int i = 0; i < incoming.Regions.Count; i++)
+            {
+                OrgRegion source = incoming.Regions[i];
+                OrgRegion target = result.Find(source.Name);
+                OrgRegion old = baseline == null ? null : baseline.Find(source.Name);
+                if (target == null)
+                {
+                    if (old != null) continue;
+                    target = new OrgRegion();
+                    target.Name = source.Name;
+                    result.Regions.Insert(InsertIndex(result.Regions.Select(r => r.Name).ToList(), regionOrder, i), target);
+                }
+                for (int k = 0; k < source.Orgs.Count; k++)
+                {
+                    string org = source.Orgs[k];
+                    if (target.Orgs.Contains(org) || (old != null && old.Orgs.Contains(org))) continue;
+                    target.Orgs.Insert(InsertIndex(target.Orgs, source.Orgs, k), org);
+                }
+            }
+            return result;
+        }
+
+        // order[i]를 list에 넣을 자리: 앞선 것 중 가장 가까운 것 뒤, 없으면 뒤따르는 것 중 가장 가까운 것 앞, 그것도 없으면 맨 뒤.
+        static int InsertIndex(List<string> list, List<string> order, int i)
+        {
+            for (int j = i - 1; j >= 0; j--)
+            {
+                int at = list.IndexOf(order[j]);
+                if (at >= 0) return at + 1;
+            }
+            for (int j = i + 1; j < order.Count; j++)
+            {
+                int at = list.IndexOf(order[j]);
+                if (at >= 0) return at;
+            }
+            return list.Count;
+        }
+
+        // from에는 있고 into에는 없는 기관을 "지역 · 기관"으로 돌려준다.
+        public static List<string> Missing(OrgData from, OrgData into)
+        {
+            List<string> missing = new List<string>();
+            foreach (OrgRegion r in from.Regions)
+            {
+                OrgRegion other = into.Find(r.Name);
+                foreach (string o in r.Orgs)
+                    if (other == null || !other.Orgs.Contains(o)) missing.Add(r.Name + " · " + o);
+            }
+            return missing;
+        }
+
+        public bool SameAs(OrgData other)
+        {
+            return ToTsv() == other.ToTsv();
         }
 
         public OrgData Clone()

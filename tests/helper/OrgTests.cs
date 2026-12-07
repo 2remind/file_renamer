@@ -94,8 +94,96 @@ static partial class Tests
         Check("기본 직제: 409곳", def.Regions.Sum(r => r.Orgs.Count) == 409);
         Check("기본 직제: 청주 첫 기관", def.Find("청주").Orgs[0] == "청주교육지원청");
     }
+    // "청주:가,나/충주:다" 꼴로 직제를 만든다.
+    static OrgData Org(string spec)
+    {
+        var d = new OrgData();
+        foreach (string part in spec.Split('/'))
+        {
+            string[] kv = part.Split(':');
+            d.Regions.Add(new OrgRegion { Name = kv[0], Orgs = kv[1].Split(',').Where(o => o != "").ToList() });
+        }
+        return d;
+    }
+
+    static string Show(OrgData d)
+    {
+        return string.Join("/", d.Regions.Select(r => r.Name + ":" + string.Join(",", r.Orgs)));
+    }
+
+    static void CheckMerge(string name, string mine, string incoming, string baseline, string expected)
+    {
+        string got = Show(OrgData.Merge(Org(mine), Org(incoming), baseline == null ? null : Org(baseline)));
+        Check("합치기: " + name, got == expected, got);
+    }
+
+    static void MergeTests()
+    {
+        CheckMerge("바로 앞 기관 뒤", "R:가,다", "R:가,나,다", "R:가,다", "R:가,나,다");
+        CheckMerge("앞이 없으면 뒤 기관 앞", "R:다", "R:가,다", "R:다", "R:가,다");
+        CheckMerge("연달아 새 기관이면 직제순 유지", "R:다", "R:가,나,다", "R:다", "R:가,나,다");
+        CheckMerge("앞 기관이 내 목록에 없으면 더 앞", "R:가,라", "R:가,나,다,라", "R:가,나,라", "R:가,다,라");
+        CheckMerge("겹치는 것이 없으면 맨 뒤", "R:x,y", "R:가,나", "R:", "R:x,y,가,나");
+        CheckMerge("내 순서·추가는 그대로", "R:다,내것,가", "R:가,나,다", "R:가,다", "R:다,내것,가,나");
+        CheckMerge("지운 기관은 되살리지 않음", "R:가", "R:가,나", "R:가,나", "R:가");
+        CheckMerge("없어진 기관은 지우지 않음", "R:가,나", "R:가", "R:가,나", "R:가,나");
+        CheckMerge("지운 지역은 새 기관이 있어도 되살리지 않음", "A:1", "A:1/B:2,3", "A:1/B:2", "A:1");
+        CheckMerge("새 지역은 앞 지역 뒤", "A:1/C:3", "A:1/B:2/C:3", "A:1/C:3", "A:1/B:2/C:3");
+        CheckMerge("새 지역은 앞이 없으면 뒤 지역 앞", "B:2", "A:1/B:2", "B:2", "A:1/B:2");
+        CheckMerge("겹치는 지역이 없으면 맨 뒤", "X:9", "A:1", "X:9", "X:9/A:1");
+        CheckMerge("기준이 없으면 내게 없는 것 모두", "A:가", "A:가,나/B:다", null, "A:가,나/B:다");
+        var mine = Org("R:가"); var incoming = Org("R:가,나/S:다"); var baseline = Org("R:가");
+        var merged = OrgData.Merge(mine, incoming, baseline);
+        merged.Find("S").Orgs.Add("추가"); merged.Find("R").Orgs.Add("추가");
+        Check("합치기: 입력은 바꾸지 않음", Show(mine) == "R:가" && Show(incoming) == "R:가,나/S:다" && Show(baseline) == "R:가");
+
+        var oldOrg = Org("A:가,나/B:다"); var newOrg = Org("A:라,가/C:마");
+        string added = string.Join("|", OrgData.Missing(newOrg, oldOrg));
+        string removed = string.Join("|", OrgData.Missing(oldOrg, newOrg));
+        Check("비교: 새 기관", added == "A · 라|C · 마", added);
+        Check("비교: 없어진 기관", removed == "A · 나|B · 다", removed);
+        Check("비교: 같음·순서 다름", Org("R:가,나").SameAs(Org("R:가,나")) && !Org("R:가,나").SameAs(Org("R:나,가")));
+
+        var legacy = OrgData.LoadLegacyDefault();
+        Check("1.0.0 기본 직제: 10개 지역 409곳", legacy.Regions.Count == 10 && legacy.Regions.Sum(r => r.Orgs.Count) == 409);
+    }
+
+    static void BaselineTests(string dir)
+    {
+        var p = Path.Combine(dir, "base", "orgs.xml"); var st = new OrgStore(p);
+        Check("기준: 파일이 없으면 null", st.LoadBaseline() == null);
+        st.Save(Org("R:가"));
+        Check("기준: 처음 저장하면 현재 기본 직제", st.LoadBaseline().SameAs(OrgData.LoadDefault()) && Show(st.Load()) == "R:가");
+        st.Save(Org("R:내것"), Org("R:기준/S:둘"));
+        Check("기준: 내 직제와 함께 왕복", Show(new OrgStore(p).Load()) == "R:내것" && Show(new OrgStore(p).LoadBaseline()) == "R:기준/S:둘");
+        st.Save(Org("R:고침"));
+        Check("기준: 직제만 저장하면 기준 유지", Show(st.Load()) == "R:고침" && Show(st.LoadBaseline()) == "R:기준/S:둘");
+
+        File.WriteAllText(p, "<orgs><region name=\"R\"><org>옛것</org></region></orgs>");
+        Check("기준: 1.0.0 파일은 내 직제 그대로", Show(st.Load()) == "R:옛것");
+        Check("기준: 1.0.0 파일의 기준은 1.0.0 기본 직제", st.LoadBaseline().SameAs(OrgData.LoadLegacyDefault()));
+        st.Save(Org("R:옛것,새것"));
+        Check("기준: 1.0.0 파일을 저장해도 1.0.0 기준", st.LoadBaseline().SameAs(OrgData.LoadLegacyDefault()) && Show(st.Load()) == "R:옛것,새것");
+
+        string backup = Path.Combine(dir, "base", "orgs.backup.xml");
+        st.Backup();
+        string first = File.ReadAllText(p);
+        Check("백업: 같은 폴더에 복사", File.Exists(backup) && File.ReadAllText(backup) == first);
+        st.Save(Org("R:다른것")); st.Backup();
+        Check("백업: 덮어씀", File.ReadAllText(backup) == File.ReadAllText(p) && File.ReadAllText(backup) != first);
+
+        File.WriteAllText(p, "망가짐");
+        bool loadThrew = false; try { st.LoadBaseline(); } catch (InvalidDataException) { loadThrew = true; }
+        Check("기준: 망가진 파일은 InvalidDataException", loadThrew);
+        bool saveThrew = false; try { st.Save(Org("R:가")); } catch (InvalidDataException) { saveThrew = true; }
+        bool save2Threw = false; try { st.Save(Org("R:가"), Org("R:가")); } catch (InvalidDataException) { save2Threw = true; }
+        Check("기준: 망가진 파일은 덮어쓰지 않음", saveThrew && save2Threw && File.ReadAllText(p) == "망가짐");
+    }
+
     static void StoreTests(string dir)
     {
+        MergeTests();
+        BaselineTests(dir);
         var p = Path.Combine(dir, "a", "orgs.xml"); var st = new OrgStore(p);
         Check("직제 저장소: 처음엔 기본값, 파일 안 만듦", st.Load().Regions.Count == 10 && !File.Exists(p));
         var d = st.Load(); d.Find("단양").Orgs.Add("단양고"); d.Regions.Add(new OrgRegion { Name = "고교", Orgs = new List<string>{"청주고"} }); st.Save(d);

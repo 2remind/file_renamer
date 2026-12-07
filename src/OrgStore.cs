@@ -23,19 +23,24 @@ namespace FileRenamer
         public OrgData Load()
         {
             if (!File.Exists(path)) return OrgData.LoadDefault();
+            return Parse(ReadRoot());
+        }
+
+        // 직제를 저장할 때 바탕이 된 기본 직제. 파일이 없으면 null.
+        public OrgData LoadBaseline()
+        {
+            if (!File.Exists(path)) return null;
+            XElement baseline = ReadRoot().Element("base");
+            return baseline == null ? OrgData.LoadLegacyDefault() : Parse(baseline);
+        }
+
+        XElement ReadRoot()
+        {
             try
             {
                 XDocument doc = XDocument.Load(path);
                 if (doc.Root == null || doc.Root.Name != "orgs") throw new XmlException("다른 형식의 파일");
-                OrgData data = new OrgData();
-                foreach (XElement r in doc.Root.Elements("region"))
-                {
-                    OrgRegion region = new OrgRegion();
-                    region.Name = (string)r.Attribute("name") ?? "";
-                    region.Orgs = r.Elements("org").Select(o => o.Value).ToList();
-                    data.Regions.Add(region);
-                }
-                return data;
+                return doc.Root;
             }
             catch (Exception e)
             {
@@ -45,17 +50,45 @@ namespace FileRenamer
             }
         }
 
-        // 쓰다가 끊겨도 이전 파일이 남도록 임시 파일에 쓴 뒤 바꾼다.
+        static OrgData Parse(XElement parent)
+        {
+            OrgData data = new OrgData();
+            foreach (XElement r in parent.Elements("region"))
+            {
+                OrgRegion region = new OrgRegion();
+                region.Name = (string)r.Attribute("name") ?? "";
+                region.Orgs = r.Elements("org").Select(o => o.Value).ToList();
+                data.Regions.Add(region);
+            }
+            return data;
+        }
+
+        static IEnumerable<XElement> ToElements(OrgData data)
+        {
+            return data.Regions.Select(r => new XElement("region", new XAttribute("name", r.Name), r.Orgs.Select(o => new XElement("org", o))));
+        }
+
+        // 기준 직제는 그대로 두고 저장한다. 처음 저장이면 지금 기본 직제가 기준이다.
         public void Save(OrgData data)
         {
-            XElement root = new XElement("orgs");
-            foreach (OrgRegion r in data.Regions)
-                root.Add(new XElement("region", new XAttribute("name", r.Name), r.Orgs.Select(o => new XElement("org", o))));
+            Save(data, LoadBaseline() ?? OrgData.LoadDefault());
+        }
+
+        // 쓰다가 끊겨도 이전 파일이 남도록 임시 파일에 쓴 뒤 바꾼다.
+        public void Save(OrgData data, OrgData baseline)
+        {
+            if (File.Exists(path)) ReadRoot(); // 읽지 못하는 파일은 덮어쓰지 않는다.
+            XElement root = new XElement("orgs", ToElements(data), new XElement("base", ToElements(baseline)));
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp = path + ".tmp";
             new XDocument(root).Save(temp);
             if (File.Exists(path)) File.Replace(temp, path, null);
             else File.Move(temp, path);
+        }
+
+        public void Backup()
+        {
+            File.Copy(path, Path.Combine(Path.GetDirectoryName(path), "orgs.backup.xml"), true);
         }
 
         public void Reset()
