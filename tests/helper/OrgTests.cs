@@ -1,4 +1,9 @@
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Security;
+using System.Text;
 using FileRenamer;
 
 static partial class Tests
@@ -16,5 +21,65 @@ static partial class Tests
         string nfd = "남성유치원".Normalize(System.Text.NormalizationForm.FormD) + ".hwp";
         Check("찾기: 풀어쓴 한글(NFD)", OrgMatcher.Match(nfd, orgs) == 1);
         Check("찾기: 길이 같으면 앞선 것", OrgMatcher.Match("남성유_덕성유.hwp", orgs) == 1);
+    }
+    static void MakeXlsx(string path, string sheetName, string[][] rows)
+    {
+        var strings = new List<string>();
+        var sheet = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+        for (int r = 0; r < rows.Length; r++)
+        {
+            sheet.Append("<row r=\"" + (r + 1) + "\">");
+            for (int c = 0; c < rows[r].Length; c++)
+            {
+                if (rows[r][c] == "") continue; // 빈 칸은 건너뛴다
+                strings.Add(rows[r][c]);
+                sheet.Append("<c r=\"" + (char)('A' + c) + (r + 1) + "\" t=\"s\"><v>" + (strings.Count - 1) + "</v></c>");
+            }
+            sheet.Append("</row>");
+        }
+        sheet.Append("</sheetData></worksheet>");
+        var sst = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+        foreach (string s in strings) sst.Append("<si><t>" + SecurityElement.Escape(s) + "</t></si>");
+        sst.Append("</sst>");
+        var parts = new Dictionary<string, string>();
+        parts["[Content_Types].xml"] = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>";
+        parts["xl/workbook.xml"] = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"" + SecurityElement.Escape(sheetName) + "\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
+        parts["xl/_rels/workbook.xml.rels"] = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>";
+        parts["xl/sharedStrings.xml"] = sst.ToString();
+        parts["xl/worksheets/sheet1.xml"] = sheet.ToString();
+        if (File.Exists(path)) File.Delete(path);
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+            foreach (var kv in parts)
+                using (var w = new StreamWriter(zip.CreateEntry(kv.Key).Open(), new UTF8Encoding(false))) w.Write(kv.Value);
+    }
+
+    static void OrgDataTests(string dir)
+    {
+        var rows = new List<string[]> {
+            new[]{"지역","기관명","부서명"}, new[]{"청주","청주교육지원청","행정과"}, new[]{"청주","남성유"},
+            new[]{"제천","제천학생회관"}, new[]{"제천","제천학생회관"}, new[]{"",""}, new[]{"청주","덕성유"} };
+        var d = OrgData.FromRows(rows);
+        Check("직제: 지역 순서는 처음 나온 순서", string.Join("|", d.Regions.Select(r => r.Name)) == "청주|제천");
+        Check("직제: 기관 직제순", string.Join("|", d.Find("청주").Orgs) == "청주교육지원청|남성유|덕성유");
+        Check("직제: 중복은 처음 것만", d.Find("제천").Orgs.Count == 1);
+        Check("직제: 없는 지역은 null", d.Find("없음") == null);
+        Check("직제: TSV 왕복", OrgData.FromTsv(d.ToTsv()).ToTsv() == d.ToTsv());
+        var cl = d.Clone(); cl.Find("청주").Orgs.Add("추가");
+        Check("직제: 복제는 원본과 독립", d.Find("청주").Orgs.Count == 3);
+        var x = Path.Combine(dir, "기관.xlsx");
+        MakeXlsx(x, "기관현황", rows.ToArray());
+        var read = XlsxReader.ReadRows(x);
+        Check("xlsx: 행·열 읽기", read.Count == 7 && read[1][1] == "청주교육지원청" && read[1][2] == "행정과");
+        var gap = Path.Combine(dir, "빈칸.xlsx");
+        MakeXlsx(gap, "다른이름", new[] { new[]{"A","","C"} });
+        var g = XlsxReader.ReadRows(gap);
+        Check("xlsx: 빈 칸은 열 위치를 맞춰 채움", g[0].Length == 3 && g[0][1] == "" && g[0][2] == "C");
+        File.WriteAllText(Path.Combine(dir, "가짜.xlsx"), "not zip");
+        bool bad = false; try { XlsxReader.ReadRows(Path.Combine(dir, "가짜.xlsx")); } catch (InvalidDataException) { bad = true; }
+        Check("xlsx: 망가진 파일은 InvalidDataException", bad);
+        var def = OrgData.LoadDefault();
+        Check("기본 직제: 10개 지역", string.Join("|", def.Regions.Select(r => r.Name)) == "청주|충주|제천|보은|옥천|영동|진천|괴산증평|음성|단양");
+        Check("기본 직제: 409곳", def.Regions.Sum(r => r.Orgs.Count) == 409);
+        Check("기본 직제: 청주 첫 기관", def.Find("청주").Orgs[0] == "청주교육지원청");
     }
 }

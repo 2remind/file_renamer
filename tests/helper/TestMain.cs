@@ -23,6 +23,8 @@ static partial class Tests
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         RulesTests();
         OrgMatcherTests();
+        string orgDir = NewTempDir();
+        try { OrgDataTests(orgDir); } finally { Directory.Delete(orgDir, true); }
         Console.WriteLine("PASS " + passed + " / FAIL " + failed);
         return failed == 0 ? 0 : 1;
     }
