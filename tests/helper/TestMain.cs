@@ -33,6 +33,8 @@ static partial class Tests
         try { NumberTests(numDir); } finally { Directory.Delete(numDir, true); }
         string valDir = NewTempDir();
         try { ValidatorTests(valDir); } finally { Directory.Delete(valDir, true); }
+        string appDir = NewTempDir();
+        try { ApplierTests(appDir); } finally { Directory.Delete(appDir, true); }
         Console.WriteLine("PASS " + passed + " / FAIL " + failed);
         return failed == 0 ? 0 : 1;
     }

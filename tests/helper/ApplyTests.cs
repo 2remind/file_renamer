@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using FileRenamer;
 
 static partial class Tests
@@ -86,5 +87,85 @@ static partial class Tests
 
         string longDir = Path.Combine(dir, new string('x', 260));
         Check("검사: 경로 길이", Msg(PlanOf(longDir, Entry(d1, "w.txt", "w.txt")), 0) == "전체 경로가 너무 깁니다(260자 이상).");
+    }
+
+    static void ApplierTests(string dir)
+    {
+        string d1 = Path.Combine(dir, "d1"), d2 = Path.Combine(dir, "d2");
+        Directory.CreateDirectory(d1);
+        Directory.CreateDirectory(d2);
+        File.WriteAllText(Path.Combine(d1, "A.txt"), "A의 내용");
+        File.WriteAllText(Path.Combine(d1, "B.txt"), "B의 내용");
+        File.WriteAllText(Path.Combine(d1, "보고서.HWP"), "h");
+        File.WriteAllText(Path.Combine(d1, "t.txt"), "t");
+
+        RenameList L = new RenameList();
+        L.AddPaths(new string[] { Path.Combine(d1, "A.txt"), Path.Combine(d1, "B.txt"), Path.Combine(d1, "보고서.HWP") });
+        L.Items[0].SetNewName("B.txt");
+        L.Items[1].SetNewName("A.txt");
+        L.Items[2].SetNewName("보고서.hwp");
+        ApplyPlan plan = Validator.Plan(L.Items, null);
+        ApplyResult r = Applier.Run(plan.Moves);
+        Check("적용: 맞바꾸기", r.Success && File.ReadAllText(Path.Combine(d1, "B.txt")) == "A의 내용" && File.ReadAllText(Path.Combine(d1, "A.txt")) == "B의 내용");
+        Check("적용: 대소문자만 변경", Directory.GetFiles(d1, "보고서.*").Select(Path.GetFileName).Single() == "보고서.hwp");
+        Check("적용: 임시 파일 남지 않음", Directory.GetFiles(d1).All(f => !f.Contains(".frtmp")));
+
+        L.Commit(plan.Moves);
+        Check("반영: 현재 이름·되돌리기 비움", L.Items[0].CurrentName == "B.txt" && L.Items[0].LoadedName == "A.txt" && !L.Items[0].Changed && !L.CanUndo && !L.CanRedo && L.LastApplied != null);
+        ApplyResult back = Applier.Run(Applier.Reverse(L.LastApplied));
+        L.CommitUndo();
+        Check("적용 되돌리기", back.Success && File.ReadAllText(Path.Combine(d1, "A.txt")) == "A의 내용" && File.ReadAllText(Path.Combine(d1, "B.txt")) == "B의 내용"
+            && L.Items[0].CurrentName == "A.txt" && !L.Items[0].Changed && L.LastApplied == null);
+
+        // 다른 폴더로 옮기기
+        FileEntry te = Entry(d1, "t.txt", "t.txt");
+        ApplyPlan mp = Validator.Plan(new List<FileEntry> { te }, d2);
+        r = Applier.Run(mp.Moves);
+        Check("적용: 다른 폴더로 옮김", r.Success && File.Exists(Path.Combine(d2, "t.txt")) && !File.Exists(Path.Combine(d1, "t.txt")));
+
+        // 대상 폴더가 없으면 실패하고 원래대로
+        Move bad = new Move { From = Path.Combine(d2, "t.txt"), To = Path.Combine(dir, "없는폴더", "t.txt"), Index = 0 };
+        r = Applier.Run(new List<Move> { bad });
+        Check("적용 실패: 대상 폴더 없음", !r.Success && File.Exists(bad.From) && r.Errors.Count > 0 && r.Errors[0].StartsWith("t.txt: ") && r.Stranded.Count == 0
+            && Directory.GetFiles(d2).All(f => !f.Contains(".frtmp")));
+
+        // 열려 있는 파일이 섞이면 전부 원래대로
+        string[] three = { "x1.txt", "locked.txt", "x2.txt" };
+        foreach (string n in three) File.WriteAllText(Path.Combine(d1, n), n);
+        List<Move> ms = new List<Move>();
+        for (int i = 0; i < three.Length; i++)
+            ms.Add(new Move { From = Path.Combine(d1, three[i]), To = Path.Combine(d1, "new" + i + ".txt"), Index = i });
+        using (new FileStream(Path.Combine(d1, "locked.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            r = Applier.Run(ms);
+        }
+        Check("적용 실패: 전부 원래대로", !r.Success && three.All(n => File.Exists(Path.Combine(d1, n)))
+            && ms.All(m => !File.Exists(m.To)) && Directory.GetFiles(d1).All(f => !f.Contains(".frtmp")) && r.Stranded.Count == 0);
+        Check("적용 실패: 내용 보존", File.ReadAllText(Path.Combine(d1, "x1.txt")) == "x1.txt" && File.ReadAllText(Path.Combine(d1, "x2.txt")) == "x2.txt");
+        Check("적용 실패: 이유에 파일 이름", r.Errors.Any(e => e.StartsWith("locked.txt")));
+        Check("적용 실패: 사용 중 문구", r.Errors.Any(e => e == "locked.txt: 다른 프로그램이 사용 중입니다."), string.Join("|", r.Errors.ToArray()));
+
+        // 2단계에서 실패(대상이 이미 있음): 1단계 이동까지 되돌림
+        File.WriteAllText(Path.Combine(d1, "p.txt"), "p");
+        File.WriteAllText(Path.Combine(d1, "q.txt"), "q");
+        File.WriteAllText(Path.Combine(d1, "exists.txt"), "e");
+        List<Move> m2 = new List<Move> {
+            new Move { From = Path.Combine(d1, "p.txt"), To = Path.Combine(d1, "p2.txt"), Index = 0 },
+            new Move { From = Path.Combine(d1, "q.txt"), To = Path.Combine(d1, "exists.txt"), Index = 1 } };
+        r = Applier.Run(m2);
+        Check("적용 실패: 2단계 실패도 원래대로", !r.Success && File.ReadAllText(Path.Combine(d1, "p.txt")) == "p" && File.ReadAllText(Path.Combine(d1, "q.txt")) == "q"
+            && File.ReadAllText(Path.Combine(d1, "exists.txt")) == "e" && !File.Exists(Path.Combine(d1, "p2.txt")) && Directory.GetFiles(d1).All(f => !f.Contains(".frtmp")));
+
+        // 목록을 바꾸면 적용 되돌리기는 막힌다
+        RenameList L2 = new RenameList();
+        L2.AddPaths(new string[] { Path.Combine(d1, "p.txt"), Path.Combine(d1, "q.txt") });
+        L2.Items[0].SetNewName("z.txt");
+        ApplyPlan p2 = Validator.Plan(L2.Items, null);
+        Check("계획 1건", p2.Moves.Count == 1);
+        Check("적용 2", Applier.Run(p2.Moves).Success);
+        L2.Commit(p2.Moves);
+        Check("반영 2", L2.LastApplied != null && L2.Items[0].CurrentName == "z.txt");
+        L2.Sort(SortColumn.CurrentName, true);
+        Check("정렬하면 적용 되돌리기 불가", L2.LastApplied == null);
     }
 }

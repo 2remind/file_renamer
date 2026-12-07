@@ -24,7 +24,12 @@ namespace FileRenamer
         readonly List<List<EntryState>> undo = new List<List<EntryState>>();
         readonly List<List<EntryState>> redo = new List<List<EntryState>>();
 
+        IList<Move> lastApplied;
+
         public event EventHandler Changed;
+
+        // 마지막으로 적용한 이동. null이면 적용 되돌리기를 할 수 없다.
+        public IList<Move> LastApplied { get { return lastApplied; } }
 
         public IList<FileEntry> Items { get { return items.AsReadOnly(); } }
         public bool CanUndo { get { return undo.Count > 0; } }
@@ -51,6 +56,7 @@ namespace FileRenamer
         List<EntryState> PushUndo()
         {
             List<EntryState> snap = Snapshot();
+            lastApplied = null;   // 목록이 바뀌면 Move.Index가 맞지 않게 된다
             undo.Add(snap);
             if (undo.Count > MaxUndo) undo.RemoveAt(0);
             redo.Clear();
@@ -81,6 +87,38 @@ namespace FileRenamer
             redo.RemoveAt(redo.Count - 1);
             Restore(snap);
             RaiseChanged();
+        }
+
+        // 디스크에 적용한 결과를 목록에 반영한다. 되돌리기·다시 하기는 비우고 적용 되돌리기를 가능하게 한다.
+        public void Commit(IList<Move> moves)
+        {
+            MoveEntries(moves, false);
+            undo.Clear();
+            redo.Clear();
+            lastApplied = new List<Move>(moves);
+            RaiseChanged();
+        }
+
+        // 마지막 적용을 디스크에서 되돌린 뒤 목록에 반영한다.
+        public void CommitUndo()
+        {
+            if (lastApplied == null) return;
+            MoveEntries(lastApplied, true);
+            lastApplied = null;
+            RaiseChanged();
+        }
+
+        void MoveEntries(IList<Move> moves, bool backwards)
+        {
+            foreach (Move m in moves)
+            {
+                if (m.Index < 0 || m.Index >= items.Count) continue;
+                string path = backwards ? m.From : m.To;
+                FileEntry e = items[m.Index];
+                e.Dir = Path.GetDirectoryName(path);
+                e.CurrentName = Path.GetFileName(path);
+                e.SetNewName(e.CurrentName);
+            }
         }
 
         public int AddPaths(IEnumerable<string> paths)
