@@ -48,7 +48,7 @@
 file_renamer/
   build.bat                 csc 한 줄 빌드 → dist\FileRenamer.exe (리소스·매니페스트·아이콘 포함)
   version.json              { "version": "1.0.0" }
-  .gitignore                dist/
+  .gitignore                dist/, .omc/
   file_renamer.ico          프로그램 아이콘
   data/orgs_default.tsv     기본 직제(지역\t기관, UTF-8, 제목 줄 없음)
   tools/gen_orgs.sh         기관현황.xlsx → data/orgs_default.tsv
