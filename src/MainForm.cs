@@ -26,6 +26,9 @@ namespace FileRenamer
         public TabControl Tabs;
         // 직제 편집 창을 띄워 편집한 직제를 돌려준다. 취소하면 null. 시험에서는 바꿔 끼운다.
         public Func<OrgData, OrgData> EditOrgs;
+        // 기본 직제가 바뀌었을 때 어떻게 할지 묻는다. 인자는 새 기관과 없어진 기관.
+        public Func<IList<string>, IList<string>, OrgUpdateChoice> AskOrgUpdate;
+        public Func<OrgData> CurrentDefault = OrgData.LoadDefault;
 
         static readonly string[] SeparatorNames = { "_", ".", "-", "공백", "없음" };
         static readonly string[] SeparatorValues = { "_", ".", "-", " ", "" };
@@ -71,6 +74,14 @@ namespace FileRenamer
                 {
                     ed.ShowDialog(this);
                     return ed.Result;
+                }
+            };
+            AskOrgUpdate = (added, removed) =>
+            {
+                using (var f = new OrgUpdateForm(added, removed))
+                {
+                    f.ShowDialog(this);
+                    return f.Choice;
                 }
             };
             Notify = m => MessageBox.Show(this, m, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -350,12 +361,54 @@ namespace FileRenamer
                 else throw;
             }
             orgData = edited;
+            FillRegions();
+            if (saveError != null) NotifyError("직제를 저장하지 못했습니다. 편집한 직제는 프로그램을 끌 때까지만 씁니다.\r\n" + saveError);
+        }
+
+        void FillRegions()
+        {
             string current = RegionBox.SelectedItem as string;
             RegionBox.Items.Clear();
             foreach (OrgRegion r in orgData.Regions) RegionBox.Items.Add(r.Name);
             if (current != null && RegionBox.Items.Contains(current)) RegionBox.SelectedItem = current;
             else if (RegionBox.Items.Count > 0) RegionBox.SelectedIndex = 0;
-            if (saveError != null) NotifyError("직제를 저장하지 못했습니다. 편집한 직제는 프로그램을 끌 때까지만 씁니다.\r\n" + saveError);
+        }
+
+        // 직제를 저장해 둔 뒤 기본 직제가 바뀌었으면 어떻게 반영할지 묻는다. 읽지 못하는 직제 파일은 건드리지 않는다.
+        public void CheckOrgUpdate()
+        {
+            if (orgLoadError != null) return;
+            OrgData baseline;
+            try { baseline = orgStore.LoadBaseline(); }
+            catch (InvalidDataException) { return; }
+            if (baseline == null) return;
+            OrgData latest = CurrentDefault();
+            if (baseline.SameAs(latest)) return;
+
+            OrgData updated = orgData;
+            bool change = false;
+            if (!orgData.SameAs(latest))
+            {
+                OrgUpdateChoice choice = AskOrgUpdate(OrgData.Missing(latest, baseline), OrgData.Missing(baseline, latest));
+                if (choice == OrgUpdateChoice.Later) return;
+                change = choice != OrgUpdateChoice.Keep;
+                if (choice == OrgUpdateChoice.AddNew) updated = OrgData.Merge(orgData, latest, baseline);
+                else if (choice == OrgUpdateChoice.Replace) updated = latest;
+            }
+            try
+            {
+                if (change) orgStore.Backup();   // 백업하지 못하면 직제를 바꾸지 않는다.
+                orgStore.Save(updated, latest);
+            }
+            catch (Exception e)
+            {
+                if (!(e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)) throw;
+                Notify("직제를 저장하지 못했습니다. 직제는 바꾸지 않았습니다.\r\n" + e.Message);
+                return;
+            }
+            if (!change) return;
+            orgData = updated;
+            FillRegions();
         }
 
         void LoadSettings()

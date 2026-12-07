@@ -9,8 +9,9 @@ Windows Forms 프로그램 소스입니다. 화면이 없는 로직(이름 규�
 ## Key Files
 | File | 설명 |
 |---|---|
-| `Program.cs` | 진입점. 창을 띄운 뒤 새 버전을 확인함 (시험 빌드에서는 빠짐) |
-| `MainForm.cs` | 메인 화면: 목록 표, 기능 탭, 실제 적용·되돌리기, 새 버전 안내 (`Confirm`/`Notify`/`OpenPage` 시험용 연결부) |
+| `Program.cs` | 진입점. 창을 띄운 뒤 기본 직제 변경과 새 버전을 차례로 확인함 (시험 빌드에서는 빠짐) |
+| `MainForm.cs` | 메인 화면: 목록 표, 기능 탭, 실제 적용·되돌리기, 새 버전 안내 (`Confirm`/`Notify`/`OpenPage`/`AskOrgUpdate`/`CurrentDefault` 시험용 연결부) |
+| `OrgUpdateForm.cs` | 기본 직제가 바뀌었을 때 반영 방법을 고르는 창 |
 | `OrgEditorForm.cs` | 직제 편집 창 (지역·기관 편집, 엑셀 불러오기, 기본값 복원) |
 | `DragListBox.cs` | 고른 줄을 끌어서 옮기는 목록 (놓을 자리 가로선, 자동 스크롤). 직제 편집 창의 기관 목록 |
 | `NameParts.cs` | 파일 이름을 이름 부분(stem)과 확장자로 나누고 합치기 |

@@ -141,6 +141,174 @@ static partial class Tests
             Check("화면: 창 크기는 화면 작업 영역 이하", bf.Width <= Math.Max(800, wa.Width) && bf.Height <= Math.Max(600, wa.Height) && bf.Width >= 800 && bf.Height >= 600,
                 bf.Size + " / " + wa);
         }
+
+        OrgUpdateTests(dir);
+    }
+
+    static void OrgUpdateTests(string dir)
+    {
+        OrgData old = OrgData.FromTsv("청주\t가\n청주\t다\n충주\t라\n");
+        OrgData latest = OrgData.FromTsv("청주\t가\n청주\t나\n청주\t다\n충주\t라\n");
+        OrgData mine = OrgData.FromTsv("청주\t다\n청주\t가\n충주\t라\n충주\t내기관\n");
+        int asked = 0, n = 0;
+        string said = null, added = null, removed = null;
+        var answer = OrgUpdateChoice.Later;
+        // 경우마다 새 폴더에 직제 파일을 만들고(saved가 null이면 파일 없음) 창을 띄운다.
+        Func<OrgData, OrgData, string> make = (saved, baseline) =>
+        {
+            string d = Path.Combine(dir, "update" + (++n));
+            Directory.CreateDirectory(d);
+            string p = Path.Combine(d, "orgs.xml");
+            if (saved != null) new OrgStore(p).Save(saved, baseline);
+            return p;
+        };
+        Func<string, MainForm> open = p =>
+        {
+            var f = new MainForm(new OrgStore(p), Path.Combine(Path.GetDirectoryName(p), "settings.xml"));
+            f.Notify = m => said = m; f.NotifyError = m => said = m;
+            f.CurrentDefault = () => latest.Clone();
+            f.AskOrgUpdate = (a, r) => { asked++; added = string.Join(",", a); removed = string.Join(",", r); return answer; };
+            ShowOffscreen(f);
+            asked = 0; said = null;
+            return f;
+        };
+        Func<string, string> backup = p => Path.Combine(Path.GetDirectoryName(p), "orgs.backup.xml");
+
+        string path = make(null, null);
+        using (var f = open(path))
+        {
+            f.CheckOrgUpdate();
+            Check("직제 업데이트: 저장한 적 없으면 묻지 않음", asked == 0 && !File.Exists(path));
+        }
+
+        path = make(mine, latest);
+        string before = File.ReadAllText(path);
+        using (var f = open(path))
+        {
+            f.CheckOrgUpdate();
+            Check("직제 업데이트: 기준이 기본과 같으면 묻지 않음", asked == 0 && File.ReadAllText(path) == before);
+        }
+
+        path = make(latest, old);
+        using (var f = open(path))
+        {
+            f.CheckOrgUpdate();
+            Check("직제 업데이트: 내 직제가 새 기본과 같으면 기준만 갱신", asked == 0 && said == null && new OrgStore(path).Load().SameAs(latest)
+                && new OrgStore(path).LoadBaseline().SameAs(latest) && !File.Exists(backup(path)), said);
+        }
+
+        path = make(mine, old);
+        before = File.ReadAllText(path);
+        using (var f = open(path))
+        {
+            answer = OrgUpdateChoice.Later;
+            f.CheckOrgUpdate(); f.CheckOrgUpdate();
+            Check("직제 업데이트: 나중에는 그대로 두고 다시 물음", asked == 2 && added == "청주 · 나" && removed == "" && File.ReadAllText(path) == before
+                && !File.Exists(backup(path)), asked + " / " + added + " / " + removed);
+            f.EditOrgs = d => d.Clone(); f.DoEditOrgs(); f.CheckOrgUpdate();
+            Check("직제 업데이트: 답하지 않고 편집 저장해도 다시 물음", asked == 3);
+        }
+
+        path = make(mine, old);
+        using (var f = open(path))
+        {
+            answer = OrgUpdateChoice.Keep;
+            f.CheckOrgUpdate(); f.CheckOrgUpdate();
+            Check("직제 업데이트: 내 직제 유지", asked == 1 && said == null && new OrgStore(path).Load().SameAs(mine) && new OrgStore(path).LoadBaseline().SameAs(latest), said);
+        }
+
+        path = make(mine, old);
+        before = File.ReadAllText(path);
+        using (var f = open(path))
+        {
+            answer = OrgUpdateChoice.AddNew;
+            f.RegionBox.SelectedItem = "충주";
+            f.CheckOrgUpdate();
+            OrgData now = new OrgStore(path).Load();
+            Check("직제 업데이트: 새 기관만 추가", asked == 1 && said == null && now.SameAs(OrgData.Merge(mine, latest, old)) && now.Find("청주").Orgs.Contains("나")
+                && now.Find("충주").Orgs.Contains("내기관") && new OrgStore(path).LoadBaseline().SameAs(latest), said + " / " + now.ToTsv());
+            Check("직제 업데이트: 추가 전 백업, 고른 지역 유지", File.ReadAllText(backup(path)) == before && (string)f.RegionBox.SelectedItem == "충주");
+        }
+
+        path = make(OrgData.FromTsv("옛지역\t마\n"), old);
+        before = File.ReadAllText(path);
+        using (var f = open(path))
+        {
+            answer = OrgUpdateChoice.Replace;
+            f.CheckOrgUpdate();
+            Check("직제 업데이트: 새 직제로 바꾸고 백업", said == null && new OrgStore(path).Load().SameAs(latest) && new OrgStore(path).LoadBaseline().SameAs(latest)
+                && File.ReadAllText(backup(path)) == before, said);
+            Check("직제 업데이트: 지역 상자 새로 채움", f.RegionBox.Items.Count == 2 && (string)f.RegionBox.SelectedItem == "청주");
+        }
+
+        path = make(null, null);
+        File.WriteAllText(path, "망가진 파일");
+        using (var f = open(path))
+        {
+            f.CheckOrgUpdate();
+            Check("직제 업데이트: 망가진 파일은 묻지도 덮어쓰지도 않음", asked == 0 && File.ReadAllText(path) == "망가진 파일");
+        }
+
+        path = make(mine, old);
+        before = File.ReadAllText(path);
+        using (var f = open(path))
+        {
+            File.WriteAllText(path, "망가진 파일"); // 켠 뒤에 망가진 경우
+            f.CheckOrgUpdate();
+            Check("직제 업데이트: 켠 뒤 망가진 파일도 그대로", asked == 0 && File.ReadAllText(path) == "망가진 파일");
+        }
+
+        // 저장·백업 실패: 같은 이름의 폴더로 막는다
+        foreach (string blocked in new[] { "orgs.xml.tmp", "orgs.backup.xml" })
+        {
+            path = make(OrgData.FromTsv("옛지역\t마\n"), old);
+            before = File.ReadAllText(path);
+            Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(path), blocked));
+            using (var f = open(path))
+            {
+                answer = OrgUpdateChoice.Replace;
+                f.CheckOrgUpdate();
+                Check("직제 업데이트: 막히면 알리고 바꾸지 않음 (" + blocked + ")", said != null && said.Contains("저장하지 못했습니다") && File.ReadAllText(path) == before
+                    && f.RegionBox.Items.Count == 1 && (string)f.RegionBox.SelectedItem == "옛지역", said);
+            }
+        }
+
+        path = make(latest, old);
+        before = File.ReadAllText(path);
+        Directory.CreateDirectory(path + ".tmp");
+        using (var f = open(path))
+        {
+            f.CheckOrgUpdate();
+            Check("직제 업데이트: 기준만 갱신하다 실패해도 알림", said != null && File.ReadAllText(path) == before, said);
+        }
+
+        using (var u = new OrgUpdateForm(new[] { "청주 · 나" }, new[] { "충주 · 마", "충주 · 바" }))
+        {
+            ShowOffscreen(u);
+            Check("직제 선택창: 기본은 새 기관만 추가", u.AddRadio.Checked && u.Choice == OrgUpdateChoice.Later && u.Summary.Text == "새 기관 1곳 · 없어진 기관 2곳", u.Summary.Text);
+            Check("직제 선택창: 자세히는 접혀 있음", !u.DetailBox.Visible && u.DetailBox.ReadOnly);
+            int height = u.Height;
+            u.DetailButton.PerformClick();
+            Check("직제 선택창: 자세히 펼침", u.DetailBox.Visible && u.Height > height && u.DetailBox.Text.Contains("청주 · 나") && u.DetailBox.Text.Contains("충주 · 바"), u.DetailBox.Text);
+            u.Close();
+            Check("직제 선택창: 닫으면 나중에", u.Choice == OrgUpdateChoice.Later);
+        }
+        using (var u = new OrgUpdateForm(new string[0], new string[0]))
+        {
+            ShowOffscreen(u);
+            Check("직제 선택창: 순서만 바뀜", u.Summary.Text == "기관 순서가 바뀌었습니다." && !u.DetailButton.Visible, u.Summary.Text);
+            u.ReplaceRadio.Checked = true;
+            ((Button)u.CancelButton).PerformClick();
+            Check("직제 선택창: 나중에(Esc) 버튼", u.Choice == OrgUpdateChoice.Later && !u.Visible);
+        }
+        foreach (OrgUpdateChoice want in new[] { OrgUpdateChoice.AddNew, OrgUpdateChoice.Keep, OrgUpdateChoice.Replace })
+            using (var u = new OrgUpdateForm(new string[0], new string[0]))
+            {
+                ShowOffscreen(u);
+                (want == OrgUpdateChoice.Keep ? u.KeepRadio : want == OrgUpdateChoice.Replace ? u.ReplaceRadio : u.AddRadio).Checked = true;
+                ((Button)u.AcceptButton).PerformClick();
+                Check("직제 선택창: 확인 " + want, u.Choice == want && !u.Visible);
+            }
     }
 
     // 시험 프로그램 'screen' 인자: 예시 파일을 넣고 번호까지 붙인 화면을 dist/test/screen.png로 저장한다.
