@@ -25,9 +25,13 @@ static partial class Tests
         File.WriteAllText(Path.Combine(src, "남성유치원 계획서.hwp"), "남성");
 
         var form = new MainForm(new OrgStore(Path.Combine(dir, "orgs.xml")), Path.Combine(dir, "settings.xml"));
-        form.Confirm = _ => true; string said = null; form.Notify = m => said = m; ShowOffscreen(form);
+        form.Confirm = _ => true; string said = null, warned = null; form.Notify = m => said = m; form.NotifyError = m => warned = m; ShowOffscreen(form);
         form.Model.AddPaths(new[]{ Path.Combine(src, "계획서_덕성유.hwp"), Path.Combine(src, "남성유치원 계획서.hwp") });
         Check("화면: 표 줄 수", form.Grid.VirtualListSize == 2);
+        Rectangle row0 = form.Grid.GetItemRect(0);
+        Check("화면: 첫 줄 위(머리글)에 놓으면 맨 앞", form.Grid.GetItemAt(5, 1) == null && row0.Top > 1 && form.DropIndex(new Point(5, 1)) == 0, row0 + " → " + form.DropIndex(new Point(5, 1)));
+        Check("화면: 마지막 줄 아래에 놓으면 맨 뒤", form.DropIndex(new Point(5, form.Grid.ClientSize.Height - 2)) == 2);
+        Check("화면: 첫 줄 위쪽 절반이면 그 앞", form.DropIndex(new Point(5, row0.Top + 1)) == 0 && form.DropIndex(new Point(5, row0.Bottom - 1)) == 1);
         form.FindBox.Text = "계획서"; form.WithBox.Text = "결과"; form.DoReplace();
         Check("화면: 교체 미리보기", form.Model.Items[0].NewName == "결과_덕성유.hwp" && File.Exists(Path.Combine(src, "계획서_덕성유.hwp")));
         form.RegionBox.SelectedItem = "청주"; form.DoNumber();
@@ -38,12 +42,16 @@ static partial class Tests
         form.DoApply();
         Check("화면: 실제 적용", said == "완료했습니다." && File.Exists(Path.Combine(src, "01_남성유치원 결과.hwp")) && File.Exists(Path.Combine(src, "02_결과_덕성유.hwp")) && !File.Exists(Path.Combine(src, "계획서_덕성유.hwp")), said);
         Check("화면: 상태 줄", form.Status.Text.StartsWith("2개 · 바뀜 0 · 옮김 0 · 문제 0"), form.Status.Text);
-        form.DoUndoApply(); Check("화면: 적용 되돌리기", File.Exists(Path.Combine(src, "계획서_덕성유.hwp")) && File.Exists(Path.Combine(src, "남성유치원 계획서.hwp")));
+        form.Model.Sort(SortColumn.CurrentName, false); form.Model.Sort(SortColumn.CurrentName, true);   // 목록을 바꿔도 적용 되돌리기는 남는다
+        Check("화면: 목록을 바꿔도 적용 되돌리기 켜짐", form.Model.CanUndo && form.Model.HasLastApplied);
+        form.DoUndoApply(); Check("화면: 적용 되돌리기", said == "되돌렸습니다." && File.Exists(Path.Combine(src, "계획서_덕성유.hwp")) && File.Exists(Path.Combine(src, "남성유치원 계획서.hwp")), said);
+        warned = null; form.DoUndoApply();
+        Check("화면: 되돌릴 적용 없음", said == "되돌릴 적용이 없습니다." && warned == null, said);
 
         // 문제가 있으면 적용하지 않고 문제 수를 보여 준다
-        form.Model.Items[0].SetNewName("a:b.hwp"); form.DoApply();
-        Check("화면: 문제가 있으면 적용 안 함", said != null && said.StartsWith("적용할 수 없습니다. 문제 1건:\n") && said.Contains(": 쓸 수 없는 문자") && form.Status.Text.Contains("문제 1")
-            && File.Exists(Path.Combine(src, "남성유치원 계획서.hwp")), said + " / " + form.Status.Text);
+        form.Model.Items[0].SetNewName("a:b.hwp"); said = null; warned = null; form.DoApply();
+        Check("화면: 문제가 있으면 적용 안 함(경고)", said == null && warned != null && warned.StartsWith("적용할 수 없습니다. 문제 1건:\n") && warned.Contains(": 쓸 수 없는 문자") && form.Status.Text.Contains("문제 1")
+            && File.Exists(Path.Combine(src, "남성유치원 계획서.hwp")), said + " / " + warned + " / " + form.Status.Text);
         form.DoExtension(); // 목록이 바뀌면 문제 표시를 지운다
         Check("화면: 목록이 바뀌면 문제 표시 지움", form.Status.Text.Contains("문제 0"), form.Status.Text);
         form.Model.ResetNames(); form.DoApply();
@@ -85,6 +93,28 @@ static partial class Tests
         ef.EditOrgs = d => { var c = d.Clone(); c.Find("충주").Orgs.Add("새기관"); return c; }; ef.DoEditOrgs();
         Check("화면: 고른 지역이 남아 있으면 유지", (string)ef.RegionBox.SelectedItem == "충주");
         ef.Close();
+
+        // 직제를 저장하지 못해도 이번에는 편집한 직제를 쓰고, 저장하지 못했다고 알린다
+        string dirAsOrgs = Path.Combine(dir, "orgs_is_dir.xml");
+        Directory.CreateDirectory(dirAsOrgs);
+        var sf = new MainForm(new OrgStore(dirAsOrgs), Path.Combine(dir, "save_settings.xml"));
+        string sfWarn = null; sf.Notify = m => { }; sf.NotifyError = m => sfWarn = m; ShowOffscreen(sf);
+        sf.RegionBox.SelectedItem = "단양";
+        sf.EditOrgs = d => { var c = d.Clone(); c.Regions.RemoveAll(r => r.Name == "단양"); return c; };
+        sf.DoEditOrgs();
+        Check("화면: 직제 저장 실패해도 이번에는 편집한 직제", sfWarn != null && sfWarn.Contains("저장하지 못했습니다") && sf.RegionBox.Items.Count == 9
+            && !sf.RegionBox.Items.Contains("단양") && (string)sf.RegionBox.SelectedItem == "청주", sfWarn);
+        sf.Close();
+
+        // 저장한 창 크기가 화면보다 크면 화면 작업 영역에 맞춘다
+        string bigPath = Path.Combine(dir, "big_settings.xml");
+        var big = new Settings(); big.Width = 20000; big.Height = 20000; big.Save(bigPath);
+        using (var bf = new MainForm(new OrgStore(Path.Combine(dir, "big_orgs.xml")), bigPath))
+        {
+            Rectangle wa = Screen.FromPoint(Control.MousePosition).WorkingArea;
+            Check("화면: 창 크기는 화면 작업 영역 이하", bf.Width <= Math.Max(800, wa.Width) && bf.Height <= Math.Max(600, wa.Height) && bf.Width >= 800 && bf.Height >= 600,
+                bf.Size + " / " + wa);
+        }
     }
 
     // 시험 프로그램 'screen' 인자: 예시 파일을 넣고 번호까지 붙인 화면을 dist/test/screen.png로 저장한다.

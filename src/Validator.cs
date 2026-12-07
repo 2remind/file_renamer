@@ -12,7 +12,8 @@ namespace FileRenamer
 
     class Problem
     {
-        public int Index;
+        public int Index;      // 목록의 줄 번호. 목록에 없는 파일이면 -1
+        public string Name;    // 알릴 때 쓰는 파일 이름(지금 이름)
         public string Message;
     }
 
@@ -70,6 +71,7 @@ namespace FileRenamer
                 {
                     Problem p = new Problem();
                     p.Index = mv.Index;
+                    p.Name = Path.GetFileName(mv.From);
                     p.Message = msg;
                     plan.Problems.Add(p);
                 }
@@ -78,6 +80,7 @@ namespace FileRenamer
         }
 
         // 적용 되돌리기용 검사. moves는 되돌릴 이동(From=지금 위치, To=원래 자리)이다.
+        // Index는 그대로 문제에 옮긴다(목록에서 뺀 파일은 -1).
         public static List<Problem> CheckReverse(IList<Move> moves)
         {
             List<Problem> problems = new List<Problem>();
@@ -88,7 +91,7 @@ namespace FileRenamer
                 string msg = null;
                 if (!SafeExists(mv.From)) msg = "원본 파일이 없습니다(옮겨졌거나 이름이 바뀌었습니다).";
                 else if (!sources.Contains(mv.To) && SafeExists(mv.To)) msg = "같은 이름의 파일이 이미 있습니다.";
-                if (msg != null) problems.Add(new Problem { Index = mv.Index, Message = msg });
+                if (msg != null) problems.Add(new Problem { Index = mv.Index, Name = Path.GetFileName(mv.From), Message = msg });
             }
             return problems;
         }
@@ -104,7 +107,9 @@ namespace FileRenamer
             string stem = e.NewStem ?? "", ext = e.NewExt ?? "";
             if (stem == "") return "이름이 비어 있습니다.";
             if (HasForbidden(stem) || HasForbidden(ext)) return ForbiddenMessage;
-            if (stem.EndsWith(" ") || stem.EndsWith(".")) return "이름 끝에 공백이나 마침표를 쓸 수 없습니다.";
+            // 윈도우는 끝의 공백·마침표를 떼고 만든다. 이름 부분 끝의 '.'(a..txt)은 괜찮다.
+            string name = e.NewName;
+            if (name.EndsWith(" ") || name.EndsWith(".")) return "이름 끝에 공백이나 마침표를 쓸 수 없습니다.";
             foreach (string r in Reserved)
                 if (string.Equals(stem, r, StringComparison.OrdinalIgnoreCase)) return "윈도우 예약 이름입니다.";
             if (mv.To.Length >= 260 || Path.GetDirectoryName(mv.From).Length + 1 + Applier.TempNameLength >= 260) return "전체 경로가 너무 깁니다(260자 이상).";

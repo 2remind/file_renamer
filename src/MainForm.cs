@@ -16,6 +16,7 @@ namespace FileRenamer
         public ListView Grid;
         public Func<string, bool> Confirm;
         public Action<string> Notify;
+        public Action<string> NotifyError;   // 실패 알림(경고 아이콘)
         public Action<string> OpenPage = url => System.Diagnostics.Process.Start(url);
         public TextBox FindBox, WithBox, AddBox, ExtBox;
         public CheckBox CaseBox, OrgOrderBox, MoveBox;
@@ -73,6 +74,7 @@ namespace FileRenamer
                 }
             };
             Notify = m => MessageBox.Show(this, m, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            NotifyError = m => MessageBox.Show(this, m, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             Confirm = q => MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
             try { orgData = orgs.Load(); }
             catch (InvalidDataException e)
@@ -89,7 +91,9 @@ namespace FileRenamer
             boldFont = new Font(Font, FontStyle.Bold);
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(800, 600);
-            Size = new Size(Math.Max(800, settings.Width), Math.Max(600, settings.Height));
+            // 저장한 크기는 창이 뜰 화면(CenterScreen: 마우스가 있는 화면)의 작업 영역을 넘지 않게 한다.
+            Rectangle work = Screen.FromPoint(Control.MousePosition).WorkingArea;
+            Size = new Size(Math.Max(800, Math.Min(work.Width, settings.Width)), Math.Max(600, Math.Min(work.Height, settings.Height)));
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(8) };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -333,15 +337,17 @@ namespace FileRenamer
         }
 
         // 편집한 직제를 저장하고 지역 상자를 새로 채운다. 고른 지역이 없어졌으면 첫 지역을 고른다.
+        // 저장하지 못해도 이번 실행에서는 편집한 직제를 쓴다.
         public void DoEditOrgs()
         {
             OrgData edited = EditOrgs(orgData);
             if (edited == null) return;
+            string saveError = null;
             try { orgStore.Save(edited); }
             catch (Exception e)
             {
-                if (e is IOException || e is UnauthorizedAccessException) { Notify("직제를 저장하지 못했습니다.\r\n" + e.Message); return; }
-                throw;
+                if (e is IOException || e is UnauthorizedAccessException) saveError = e.Message;
+                else throw;
             }
             orgData = edited;
             string current = RegionBox.SelectedItem as string;
@@ -349,6 +355,7 @@ namespace FileRenamer
             foreach (OrgRegion r in orgData.Regions) RegionBox.Items.Add(r.Name);
             if (current != null && RegionBox.Items.Contains(current)) RegionBox.SelectedItem = current;
             else if (RegionBox.Items.Count > 0) RegionBox.SelectedIndex = 0;
+            if (saveError != null) NotifyError("직제를 저장하지 못했습니다. 편집한 직제는 프로그램을 끌 때까지만 씁니다.\r\n" + saveError);
         }
 
         void LoadSettings()
@@ -438,7 +445,7 @@ namespace FileRenamer
             Grid.Invalidate();
             undoButton.Enabled = Model.CanUndo;
             redoButton.Enabled = Model.CanRedo;
-            applyUndoButton.Enabled = Model.LastApplied != null;
+            applyUndoButton.Enabled = Model.HasLastApplied;
             UpdateStatus(null);
         }
 
@@ -513,15 +520,20 @@ namespace FileRenamer
             var drag = e.Data.GetData(typeof(RowDrag)) as RowDrag;
             if (drag != null)
             {
-                Point p = Grid.PointToClient(new Point(e.X, e.Y));
-                ListViewItem at = Grid.GetItemAt(Math.Max(0, p.X), p.Y);
-                int before = Model.Items.Count;
-                if (at != null) before = p.Y > at.Bounds.Top + at.Bounds.Height / 2 ? at.Index + 1 : at.Index;
-                SelectRows(Model.MoveTo(drag.Rows, before));
+                SelectRows(Model.MoveTo(drag.Rows, DropIndex(Grid.PointToClient(new Point(e.X, e.Y)))));
                 return;
             }
             var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (paths != null) AddPaths(paths);
+        }
+
+        // 표 안의 점 p(표 기준 좌표)에 놓으면 몇 번째 줄 앞에 들어가는지. 첫 줄보다 위면 맨 앞, 줄이 없는 아래쪽이면 맨 뒤.
+        public int DropIndex(Point p)
+        {
+            ListViewItem at = Grid.GetItemAt(Math.Max(0, p.X), p.Y);
+            if (at != null) return p.Y > at.Bounds.Top + at.Bounds.Height / 2 ? at.Index + 1 : at.Index;
+            if (Model.Items.Count > 0 && p.Y < Grid.GetItemRect(0).Top) return 0;
+            return Model.Items.Count;
         }
 
         void SelectRows(IList<int> rows)
@@ -670,23 +682,23 @@ namespace FileRenamer
         void ShowProblems(IEnumerable<Problem> list)
         {
             problems.Clear();
-            foreach (Problem p in list) problems.Add(p.Index);
+            foreach (Problem p in list) if (p.Index >= 0) problems.Add(p.Index);   // 목록에서 뺀 파일(-1)은 표시할 줄이 없다
             Grid.Invalidate();
             UpdateStatus(null);
         }
 
         string Describe(string head, List<Problem> list)
         {
-            var lines = list.Take(10).Select(p => (p.Index >= 0 && p.Index < Model.Items.Count ? Model.Items[p.Index].CurrentName : "?") + ": " + p.Message);
+            var lines = list.Take(10).Select(p => p.Name + ": " + p.Message);
             return head + " 문제 " + list.Count + "건:\n" + string.Join("\n", lines);
         }
 
         void NotifyFailure(ApplyResult r)
         {
             string msg = "적용하지 못했습니다.\n" + string.Join("\n", r.Errors);
-            if (r.Stranded.Count > 0) msg += "\n\n원래대로 돌리지 못한 파일:\n" + string.Join("\n", r.Stranded);
+            if (r.Stranded.Count > 0) msg += "\n\n원래대로 돌리지 못한 파일(원래 경로 ← 지금 위치):\n" + string.Join("\n", r.Stranded);
             else msg += "\n\n모든 파일을 원래대로 돌렸습니다.";
-            Notify(msg);
+            NotifyError(msg);
         }
 
         public void DoApply()
@@ -694,7 +706,7 @@ namespace FileRenamer
             if (MoveBox.Checked && MoveDir == "") { Notify("옮길 폴더를 고르세요."); return; }
             ApplyPlan plan = Validator.Plan(Model.Items, MoveBox.Checked ? MoveDir : null);
             ShowProblems(plan.Problems);
-            if (plan.Problems.Count > 0) { Notify(Describe("적용할 수 없습니다.", plan.Problems)); return; }
+            if (plan.Problems.Count > 0) { NotifyError(Describe("적용할 수 없습니다.", plan.Problems)); return; }
             if (plan.Moves.Count == 0) { Notify("바꿀 파일이 없습니다."); return; }
             if (!Confirm(plan.RenameCount + "개 이름 변경, " + plan.MoveCount + "개 이동. 진행할까요?")) return;
             ApplyResult r = Applier.Run(plan.Moves);
@@ -705,12 +717,11 @@ namespace FileRenamer
 
         public void DoUndoApply()
         {
-            IList<Move> last = Model.LastApplied;
-            if (last == null) { Notify("되돌릴 적용이 없습니다."); return; }
-            List<Move> reverse = Applier.Reverse(last);
+            List<Move> reverse = Model.UndoApplyMoves();
+            if (reverse == null) { Notify("되돌릴 적용이 없습니다."); return; }
             List<Problem> found = Validator.CheckReverse(reverse);
             ShowProblems(found);
-            if (found.Count > 0) { Notify(Describe("적용을 되돌릴 수 없습니다.", found)); return; }
+            if (found.Count > 0) { NotifyError(Describe("적용을 되돌릴 수 없습니다.", found)); return; }
             if (!Confirm("마지막 적용을 되돌립니다. 진행할까요?")) return;
             ApplyResult r = Applier.Run(reverse);
             if (!r.Success) { NotifyFailure(r); return; }

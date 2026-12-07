@@ -9,7 +9,7 @@ namespace FileRenamer
     {
         public bool Success;
         public List<string> Errors = new List<string>();     // "파일이름: 이유"
-        public List<string> Stranded = new List<string>();   // 되돌리지 못한 파일의 현재 전체 경로
+        public List<string> Stranded = new List<string>();   // 되돌리지 못한 파일: "원래 경로 ← 지금 위치"
     }
 
     // 두 단계로 이름을 바꾼다. 1단계: 모두 임시 이름으로, 2단계: 임시 이름에서 최종 이름으로.
@@ -17,15 +17,10 @@ namespace FileRenamer
     static class Applier
     {
         const string TempPrefix = "~fr";
-        public const int TempNameLength = 35;   // TempPrefix + Guid("N") 32자
+        public const int TempNameLength = 35;   // 짧은 임시 이름: TempPrefix + Guid("N") 32자
 
-        public static List<Move> Reverse(IList<Move> moves)
-        {
-            List<Move> r = new List<Move>();
-            foreach (Move m in moves)
-                r.Add(new Move { From = m.To, To = m.From, Index = m.Index });
-            return r;
-        }
+        // 시험에서 바꿔 끼우는 파일 이동.
+        internal static Action<string, string> MoveFile = File.Move;
 
         public static ApplyResult Run(IList<Move> moves)
         {
@@ -40,15 +35,15 @@ namespace FileRenamer
             {
                 try
                 {
-                    temp[i] = Path.Combine(Path.GetDirectoryName(moves[i].From), TempPrefix + Guid.NewGuid().ToString("N"));
-                    File.Move(moves[i].From, temp[i]);
+                    temp[i] = TempPath(moves[i].From);
+                    MoveFile(moves[i].From, temp[i]);
                     stage1++;
                 }
                 catch (Exception ex) { AddError(result, moves[i], ex); failed = true; }
             }
             for (int i = 0; i < stage1 && !failed; i++)
             {
-                try { File.Move(temp[i], moves[i].To); stage2++; }
+                try { MoveFile(temp[i], moves[i].To); stage2++; }
                 catch (Exception ex) { AddError(result, moves[i], ex); failed = true; }
             }
 
@@ -57,16 +52,25 @@ namespace FileRenamer
             // 되돌리기: 최종 이름 -> 임시 이름 -> 원래 이름 (역순)
             for (int i = stage2 - 1; i >= 0; i--)
             {
-                try { File.Move(moves[i].To, temp[i]); }
+                try { MoveFile(moves[i].To, temp[i]); }
                 catch (Exception ex) { Strand(result, moves[i], moves[i].To, ex); temp[i] = null; }
             }
             for (int i = stage1 - 1; i >= 0; i--)
             {
                 if (temp[i] == null) continue;
-                try { File.Move(temp[i], moves[i].From); }
+                try { MoveFile(temp[i], moves[i].From); }
                 catch (Exception ex) { Strand(result, moves[i], temp[i], ex); }
             }
             return result;
+        }
+
+        // 같은 폴더의 임시 경로. 남더라도 알아볼 수 있게 원래 이름을 붙이되, 260자를 넘으면 짧은 이름을 쓴다.
+        static string TempPath(string from)
+        {
+            string dir = Path.GetDirectoryName(from);
+            string shortName = TempPrefix + Guid.NewGuid().ToString("N");
+            string full = Path.Combine(dir, shortName + "_" + Path.GetFileName(from));
+            return full.Length < 260 ? full : Path.Combine(dir, shortName);
         }
 
         static void AddError(ApplyResult r, Move m, Exception ex)
@@ -77,7 +81,7 @@ namespace FileRenamer
         static void Strand(ApplyResult r, Move m, string currentPath, Exception ex)
         {
             r.Errors.Add(Path.GetFileName(m.From) + ": 원래대로 되돌리지 못했습니다. " + Describe(ex));
-            r.Stranded.Add(currentPath);
+            r.Stranded.Add(m.From + " ← " + currentPath);
         }
 
         static string Describe(Exception ex)

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -56,8 +57,21 @@ static partial class Tests
         string m = Msg(PlanOf(null, Entry(d1, "f.txt", "a:b.txt")), 0);
         Check("검사: 금지 문자", m != null && m.StartsWith("쓸 수 없는 문자"), m);
         Check("검사: 금지 문자 메시지 전체", m == "쓸 수 없는 문자가 있습니다: \\ / : * ? \" < > |", m);
-        Check("검사: 끝 마침표", Msg(PlanOf(null, Entry(d1, "g.txt", "a..txt")), 0) == "이름 끝에 공백이나 마침표를 쓸 수 없습니다.");
-        Check("검사: 끝 공백", Msg(PlanOf(null, Entry(d1, "g.txt", "a .txt")), 0) == "이름 끝에 공백이나 마침표를 쓸 수 없습니다.");
+        const string endMsg = "이름 끝에 공백이나 마침표를 쓸 수 없습니다.";
+        FileEntry dotExt = Entry(d1, "g.txt", "g.txt");
+        dotExt.NewStem = "b"; dotExt.NewExt = "hwp.";   // 확장자 칸에 'hwp.'
+        Check("검사: 확장자 끝 마침표", Msg(PlanOf(null, dotExt), 0) == endMsg, Msg(PlanOf(null, dotExt), 0));
+        FileEntry spaceExt = Entry(d1, "g.txt", "g.txt");
+        spaceExt.NewStem = "a"; spaceExt.NewExt = "txt ";
+        Check("검사: 끝 공백", Msg(PlanOf(null, spaceExt), 0) == endMsg);
+        FileEntry dotStem = Entry(d1, "g.txt", "g.txt");
+        dotStem.NewStem = "a."; dotStem.NewExt = "";
+        Check("검사: 확장자 없이 끝 마침표", Msg(PlanOf(null, dotStem), 0) == endMsg);
+        FileEntry dotInside = Entry(d1, "g.txt", "g.txt");
+        dotInside.NewStem = "a."; dotInside.NewExt = "txt";
+        ApplyPlan dp = PlanOf(null, dotInside);
+        Check("검사: 이름 부분 끝 마침표는 허용(a..txt)", dp.Moves.Count == 1 && dp.Problems.Count == 0, Msg(dp, 0));
+        Check("검사: 이름 부분 끝 공백은 허용(a .txt)", PlanOf(null, Entry(d1, "g.txt", "a .txt")).Problems.Count == 0);
         Check("검사: 예약 이름",
             Msg(PlanOf(null, Entry(d1, "h.txt", "con.txt")), 0) == "윈도우 예약 이름입니다."
             && Msg(PlanOf(null, Entry(d1, "i.txt", "COM3.hwp")), 0) == "윈도우 예약 이름입니다.");
@@ -127,11 +141,11 @@ static partial class Tests
         Check("적용: 임시 파일 남지 않음", Directory.GetFiles(d1).All(f => !Path.GetFileName(f).StartsWith("~fr")));
 
         L.Commit(plan.Moves);
-        Check("반영: 현재 이름·되돌리기 비움", L.Items[0].CurrentName == "B.txt" && L.Items[0].LoadedName == "A.txt" && !L.Items[0].Changed && !L.CanUndo && !L.CanRedo && L.LastApplied != null);
-        ApplyResult back = Applier.Run(Applier.Reverse(L.LastApplied));
+        Check("반영: 현재 이름·되돌리기 비움", L.Items[0].CurrentName == "B.txt" && L.Items[0].LoadedName == "A.txt" && !L.Items[0].Changed && !L.CanUndo && !L.CanRedo && L.HasLastApplied);
+        ApplyResult back = Applier.Run(L.UndoApplyMoves());
         L.CommitUndo();
         Check("적용 되돌리기", back.Success && File.ReadAllText(Path.Combine(d1, "A.txt")) == "A의 내용" && File.ReadAllText(Path.Combine(d1, "B.txt")) == "B의 내용"
-            && L.Items[0].CurrentName == "A.txt" && !L.Items[0].Changed && L.LastApplied == null);
+            && L.Items[0].CurrentName == "A.txt" && !L.Items[0].Changed && !L.HasLastApplied && L.UndoApplyMoves() == null);
 
         // 다른 폴더로 옮기기
         FileEntry te = Entry(d1, "t.txt", "t.txt");
@@ -172,7 +186,7 @@ static partial class Tests
         Check("적용 실패: 2단계 실패도 원래대로", !r.Success && File.ReadAllText(Path.Combine(d1, "p.txt")) == "p" && File.ReadAllText(Path.Combine(d1, "q.txt")) == "q"
             && File.ReadAllText(Path.Combine(d1, "exists.txt")) == "e" && !File.Exists(Path.Combine(d1, "p2.txt")) && Directory.GetFiles(d1).All(f => !Path.GetFileName(f).StartsWith("~fr")));
 
-        // 목록을 바꾸면 적용 되돌리기는 막힌다
+        // 목록을 바꿔도(정렬) 적용 되돌리기는 남는다
         RenameList L2 = new RenameList();
         L2.AddPaths(new string[] { Path.Combine(d1, "p.txt"), Path.Combine(d1, "q.txt") });
         L2.Items[0].SetNewName("z.txt");
@@ -180,8 +194,73 @@ static partial class Tests
         Check("계획 1건", p2.Moves.Count == 1);
         Check("적용 2", Applier.Run(p2.Moves).Success);
         L2.Commit(p2.Moves);
-        Check("반영 2", L2.LastApplied != null && L2.Items[0].CurrentName == "z.txt");
+        Check("반영 2", L2.HasLastApplied && L2.Items[0].CurrentName == "z.txt");
         L2.Sort(SortColumn.CurrentName, true);
-        Check("정렬하면 적용 되돌리기 불가", L2.LastApplied == null);
+        List<Move> rev2 = L2.UndoApplyMoves();
+        Check("정렬해도 적용 되돌리기 가능", L2.HasLastApplied && Names(L2) == "q.txt|z.txt" && rev2 != null && rev2.Count == 1
+            && rev2[0].From == Path.Combine(d1, "z.txt") && rev2[0].To == Path.Combine(d1, "p.txt") && rev2[0].Index == 1
+            && Validator.CheckReverse(rev2).Count == 0);
+        Check("정렬 뒤 적용 되돌리기: 디스크", Applier.Run(rev2).Success && File.ReadAllText(Path.Combine(d1, "p.txt")) == "p" && !File.Exists(Path.Combine(d1, "z.txt")));
+        L2.CommitUndo();
+        Check("정렬 뒤 적용 되돌리기: 목록", Names(L2) == "q.txt|p.txt" && L2.Items[1].Dir == d1 && !L2.Items[1].Changed && !L2.HasLastApplied && !L2.CanUndo && !L2.CanRedo);
+
+        // 목록에서 뺀 파일도 디스크에서는 되돌린다
+        RenameList L3 = new RenameList();
+        L3.AddPaths(new string[] { Path.Combine(d1, "p.txt"), Path.Combine(d1, "q.txt") });
+        L3.Items[0].SetNewName("p3.txt");
+        L3.Items[1].SetNewName("q3.txt");
+        ApplyPlan p3 = Validator.Plan(L3.Items, null);
+        Check("적용 3", Applier.Run(p3.Moves).Success);
+        L3.Commit(p3.Moves);
+        L3.Remove(new[] { 0 });
+        List<Move> rev3 = L3.UndoApplyMoves();
+        Check("뺀 파일: 되돌릴 이동에 남음(줄 번호 -1)", L3.HasLastApplied && rev3 != null && rev3.Count == 2
+            && rev3.Any(m => m.From == Path.Combine(d1, "p3.txt") && m.To == Path.Combine(d1, "p.txt") && m.Index == -1)
+            && rev3.Any(m => m.From == Path.Combine(d1, "q3.txt") && m.To == Path.Combine(d1, "q.txt") && m.Index == 0));
+        Check("뺀 파일: 디스크에서 되돌림", Validator.CheckReverse(rev3).Count == 0 && Applier.Run(rev3).Success
+            && File.ReadAllText(Path.Combine(d1, "p.txt")) == "p" && File.ReadAllText(Path.Combine(d1, "q.txt")) == "q");
+        L3.CommitUndo();
+        Check("뺀 파일: 남은 줄만 목록에 반영", L3.Items.Count == 1 && L3.Items[0].CurrentName == "q.txt" && L3.Items[0].NewName == "q.txt" && !L3.HasLastApplied);
+
+        // 새로 적용하면 이전 적용 되돌리기를 대신한다
+        L3.Items[0].SetNewName("q4.txt");
+        ApplyPlan p4 = Validator.Plan(L3.Items, null);
+        Check("적용 4", Applier.Run(p4.Moves).Success);
+        L3.Commit(p4.Moves);
+        List<Move> rev4 = L3.UndoApplyMoves();
+        Check("새 적용이 적용 되돌리기를 대신함", rev4.Count == 1 && rev4[0].From == Path.Combine(d1, "q4.txt") && rev4[0].To == Path.Combine(d1, "q.txt"));
+        Applier.Run(rev4); L3.CommitUndo();
+
+        // 되돌리지 못한 파일은 '원래 경로 ← 지금 위치'로 알린다 (임시 이름에 원래 이름을 넣는다)
+        string d5 = Path.Combine(dir, "d5");
+        Directory.CreateDirectory(d5);
+        string s1 = Path.Combine(d5, "s1.txt"), s2 = Path.Combine(d5, "s2.txt"), sx = Path.Combine(d5, "있음.txt");
+        File.WriteAllText(s1, "s1"); File.WriteAllText(s2, "s2"); File.WriteAllText(sx, "x");
+        List<Move> m5 = new List<Move> {
+            new Move { From = s1, To = Path.Combine(d5, "s1new.txt"), Index = 0 },
+            new Move { From = s2, To = sx, Index = 1 } };
+        Action<string, string> realMove = Applier.MoveFile;
+        Applier.MoveFile = (a, b) => { if (b == s1) throw new IOException("막힘"); realMove(a, b); };
+        try { r = Applier.Run(m5); }
+        finally { Applier.MoveFile = realMove; }
+        string[] left = Directory.GetFiles(d5, "~fr*");
+        Check("되돌리지 못함: 원래 경로 ← 지금 위치", !r.Success && left.Length == 1 && r.Stranded.Count == 1 && r.Stranded[0] == s1 + " ← " + left[0]
+            && File.ReadAllText(left[0]) == "s1" && File.ReadAllText(s2) == "s2" && File.ReadAllText(sx) == "x",
+            string.Join("|", r.Stranded.ToArray()) + " / " + string.Join("|", left));
+        Check("되돌리지 못함: 이유", r.Errors.Any(e => e.StartsWith("s1.txt: 원래대로 되돌리지 못했습니다.")), string.Join("|", r.Errors.ToArray()));
+        Check("임시 이름: ~fr + GUID + _ + 원래 이름", left.Length == 1 && System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(left[0]), "^~fr[0-9a-f]{32}_s1\\.txt$"),
+            left.Length == 1 ? Path.GetFileName(left[0]) : "");
+
+        // 원래 이름을 붙이면 260자를 넘을 때는 짧은 임시 이름을 쓴다
+        string d6 = Path.Combine(dir, new string('l', 215 - dir.Length - 1));
+        Directory.CreateDirectory(d6);
+        string longName = new string('n', 16) + ".txt";
+        File.WriteAllText(Path.Combine(d6, longName), "n");
+        var temps = new List<string>();
+        Applier.MoveFile = (a, b) => { temps.Add(b); realMove(a, b); };
+        try { r = Applier.Run(new List<Move> { new Move { From = Path.Combine(d6, longName), To = Path.Combine(d6, "m.txt"), Index = 0 } }); }
+        finally { Applier.MoveFile = realMove; }
+        Check("임시 이름: 길면 짧은 형식", r.Success && temps.Count == 2 && Path.GetFileName(temps[0]).Length == Applier.TempNameLength
+            && Path.GetFileName(temps[0]).StartsWith("~fr") && File.Exists(Path.Combine(d6, "m.txt")), temps.Count > 0 ? temps[0] : "");
     }
 }

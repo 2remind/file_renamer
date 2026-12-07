@@ -24,12 +24,26 @@ namespace FileRenamer
         readonly List<List<EntryState>> undo = new List<List<EntryState>>();
         readonly List<List<EntryState>> redo = new List<List<EntryState>>();
 
-        IList<Move> lastApplied;
+        // 마지막 적용의 이동 한 건. 목록의 줄 번호가 아니라 파일 줄 자체를 기억한다.
+        class AppliedMove
+        {
+            public FileEntry Entry;
+            public string From, To;
+        }
+
+        // 마지막으로 적용한 이동. 목록을 바꿔도 남고, 새로 적용하면 바뀐다. null이면 적용 되돌리기를 할 수 없다.
+        List<AppliedMove> lastApplied;
 
         public event EventHandler Changed;
 
-        // 마지막으로 적용한 이동. null이면 적용 되돌리기를 할 수 없다.
-        public IList<Move> LastApplied { get { return lastApplied; } }
+        public bool HasLastApplied { get { return lastApplied != null; } }
+
+        // 마지막 적용을 되돌릴 이동(From=지금 위치, To=원래 자리). Index는 지금 목록의 줄 번호이고, 목록에서 뺀 파일은 -1이다.
+        public List<Move> UndoApplyMoves()
+        {
+            if (lastApplied == null) return null;
+            return lastApplied.Select(a => new Move { From = a.To, To = a.From, Index = items.IndexOf(a.Entry) }).ToList();
+        }
 
         public IList<FileEntry> Items { get { return items.AsReadOnly(); } }
         public bool CanUndo { get { return undo.Count > 0; } }
@@ -56,7 +70,6 @@ namespace FileRenamer
         List<EntryState> PushUndo()
         {
             List<EntryState> snap = Snapshot();
-            lastApplied = null;   // 목록이 바뀌면 Move.Index가 맞지 않게 된다
             undo.Add(snap);
             if (undo.Count > MaxUndo) undo.RemoveAt(0);
             redo.Clear();
@@ -89,36 +102,41 @@ namespace FileRenamer
             RaiseChanged();
         }
 
-        // 디스크에 적용한 결과를 목록에 반영한다. 되돌리기·다시 하기는 비우고 적용 되돌리기를 가능하게 한다.
+        // 디스크에 적용한 결과를 목록에 반영한다. moves의 Index는 적용 직전 목록의 줄 번호다.
+        // 되돌리기·다시 하기는 비우고, 이 적용을 적용 되돌리기 대상으로 삼는다.
         public void Commit(IList<Move> moves)
         {
-            MoveEntries(moves, false);
-            undo.Clear();
-            redo.Clear();
-            lastApplied = new List<Move>(moves);
-            RaiseChanged();
-        }
-
-        // 마지막 적용을 디스크에서 되돌린 뒤 목록에 반영한다.
-        public void CommitUndo()
-        {
-            if (lastApplied == null) return;
-            MoveEntries(lastApplied, true);
-            lastApplied = null;
-            RaiseChanged();
-        }
-
-        void MoveEntries(IList<Move> moves, bool backwards)
-        {
+            var applied = new List<AppliedMove>();
             foreach (Move m in moves)
             {
                 if (m.Index < 0 || m.Index >= items.Count) continue;
-                string path = backwards ? m.From : m.To;
                 FileEntry e = items[m.Index];
-                e.Dir = Path.GetDirectoryName(path);
-                e.CurrentName = Path.GetFileName(path);
-                e.SetNewName(e.CurrentName);
+                applied.Add(new AppliedMove { Entry = e, From = m.From, To = m.To });
+                Place(e, m.To);
             }
+            undo.Clear();
+            redo.Clear();
+            lastApplied = applied;
+            RaiseChanged();
+        }
+
+        // 마지막 적용을 디스크에서 되돌린 뒤 목록에 남은 줄에 반영한다. 되돌리기·다시 하기는 비운다.
+        public void CommitUndo()
+        {
+            if (lastApplied == null) return;
+            foreach (AppliedMove a in lastApplied)
+                if (items.Contains(a.Entry)) Place(a.Entry, a.From);
+            lastApplied = null;
+            undo.Clear();
+            redo.Clear();
+            RaiseChanged();
+        }
+
+        static void Place(FileEntry e, string path)
+        {
+            e.Dir = Path.GetDirectoryName(path);
+            e.CurrentName = Path.GetFileName(path);
+            e.SetNewName(e.CurrentName);
         }
 
         public int AddPaths(IEnumerable<string> paths)
