@@ -342,7 +342,7 @@ namespace FileRenamer
             catch (InvalidDataException e) { Notify(e.Message); return; }
             catch (IOException) { Notify("엑셀에서 열려 있으면 닫고 다시 시도해 주세요."); return; }
             catch (UnauthorizedAccessException) { Notify("엑셀에서 열려 있으면 닫고 다시 시도해 주세요."); return; }
-            if (loaded.Regions.Count == 0) { Notify("엑셀에서 지역과 기관을 찾지 못했습니다. A열에 지역, B열에 기관을 적었는지 확인하세요."); return; }
+            if (loaded.Regions.Count == 0) { Notify("엑셀에서 지역과 기관을 찾지 못했습니다. A열에 지역, B열에 기관(부서)을 적었는지 확인하세요."); return; }
             int added = OrgData.Missing(loaded, data).Count;
             OrgImportChoice choice = AskImportMode(added);
             if (choice == OrgImportChoice.AddNew)
@@ -367,7 +367,7 @@ namespace FileRenamer
             if (string.IsNullOrEmpty(path)) return;
             List<string[]> rows = data.Regions.SelectMany(r => r.Orgs.Select(o => new[] { r.Name, o })).ToList();
             if (rows.Count == 0) rows.AddRange(new[] { new[] { "청주", "○○초" }, new[] { "청주", "△△초" } });
-            rows.Insert(0, new[] { "지역", "기관" });
+            rows.Insert(0, new[] { "지역", "기관(부서)" });
             try { XlsxWriter.Write(path, rows); }
             catch (IOException) { Notify(TemplateFailed); }
             catch (UnauthorizedAccessException) { Notify(TemplateFailed); }

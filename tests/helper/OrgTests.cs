@@ -21,6 +21,19 @@ static partial class Tests
         string nfd = "남성유치원".Normalize(System.Text.NormalizationForm.FormD) + ".hwp";
         Check("찾기: 풀어쓴 한글(NFD)", OrgMatcher.Match(nfd, orgs) == 1);
         Check("찾기: 길이 같으면 앞선 것", OrgMatcher.Match("남성유_덕성유.hwp", orgs) == 1);
+        var office = new List<string> { "청주교육지원청", "유초등교육과", "교육과", "총무과", "특수교육지원센터", "남성초" };
+        Check("부서: 교육지원청 이름과 함께", OrgMatcher.Match("청주교육지원청 총무과 제출.hwp", office) == 3);
+        Check("부서: 부서 이름만", OrgMatcher.Match("계획_특수교육지원센터.hwp", office) == 4);
+        Check("부서: 긴 부서 이름 우선", OrgMatcher.Match("유초등교육과 계획.hwp", office) == 1);
+        Check("부서: 학교가 있으면 학교", OrgMatcher.Match("남성초 총무과 제출.hwp", office) == 5);
+        Check("부서: 교육지원청만", OrgMatcher.Match("청주교육지원청 계획.hwp", office) == 0);
+        Check("부서: '교육과정'은 교육과가 아님", OrgMatcher.Match("교육과정 계획.hwp", office) == -1 && OrgMatcher.Match("청주교육지원청 교육과정.hwp", office) == 0);
+        var bureaus = new List<string> { "청주교육지원청", "교육국 유초등교육과", "행정국 총무과", "학교지원국 특수교육지원센터", "남성초" };
+        Check("국: 과 이름만 있어도 찾음", OrgMatcher.Match("총무과 계획.hwp", bureaus) == 2 && OrgMatcher.Match("청주교육지원청 유초등교육과.hwp", bureaus) == 1);
+        Check("국: 국 이름까지 적어도 찾음", OrgMatcher.Match("행정국 총무과 계획.hwp", bureaus) == 2 && OrgMatcher.Match("학교지원국_특수교육지원센터.hwp", bureaus) == 3);
+        Check("국: 국 이름만으로는 찾지 않음", OrgMatcher.Match("행정국 계획.hwp", bureaus) == -1);
+        Check("국: 학교가 있으면 학교", OrgMatcher.Match("남성초 총무과.hwp", bureaus) == 4);
+        Check("부서: '교육과정' 뒤의 교육과", OrgMatcher.Match("교육과정 자료_교육과.hwp", office) == 2);
     }
     static void MakeXlsx(string path, string sheetName, string[][] rows)
     {
@@ -79,7 +92,10 @@ static partial class Tests
             new[]{"제천","제천학생회관"}, new[]{"제천","제천학생회관"}, new[]{"",""}, new[]{"청주","덕성유"} };
         var d = OrgData.FromRows(rows);
         Check("직제: 지역 순서는 처음 나온 순서", string.Join("|", d.Regions.Select(r => r.Name)) == "청주|제천");
-        Check("직제: 기관 직제순", string.Join("|", d.Find("청주").Orgs) == "청주교육지원청|남성유|덕성유");
+        Check("직제: C열은 읽지 않음", string.Join("|", d.Find("청주").Orgs) == "청주교육지원청|남성유|덕성유");
+        var blank = OrgData.FromRows(new[] { new[] { "지역", "기관(부서)" }, new[] { "", "머리초" },
+            new[] { "청주", "청주교육지원청" }, new[] { "", "총무과" }, new[] { "" }, new[] { "", "남성유" }, new[] { "충주", "" }, new[] { "", "국원유" } });
+        Check("직제: 빈 지역 칸은 윗줄의 지역", blank.ToTsv() == "청주\t청주교육지원청\n청주\t총무과\n청주\t남성유\n충주\t국원유\n", blank.ToTsv());
         Check("직제: 중복은 처음 것만", d.Find("제천").Orgs.Count == 1);
         Check("직제: 없는 지역은 null", d.Find("없음") == null);
         Check("직제: TSV 왕복", OrgData.FromTsv(d.ToTsv()).ToTsv() == d.ToTsv());
@@ -110,7 +126,8 @@ static partial class Tests
         Check("xlsx: 후리가나(rPh)는 제외", XlsxReader.ReadRows(tmp)[1][1] == "나다", XlsxReader.ReadRows(tmp)[1][1]);
         var def = OrgData.LoadDefault();
         Check("기본 직제: 10개 지역", string.Join("|", def.Regions.Select(r => r.Name)) == "청주|충주|제천|보은|옥천|영동|진천|괴산증평|음성|단양");
-        Check("기본 직제: 409곳", def.Regions.Sum(r => r.Orgs.Count) == 409);
+        Check("기본 직제: 기관 409곳 + 부서 41곳", def.Regions.Sum(r => r.Orgs.Count) == 450);
+        Check("기본 직제: 청주 부서", def.Find("청주").Orgs[1] == "교육국 유초등교육과" && def.Find("청주").Orgs[11] == "학교지원국 특수교육지원센터" && def.Find("청주").Orgs[12] == "남성유");
         Check("기본 직제: 청주 첫 기관", def.Find("청주").Orgs[0] == "청주교육지원청");
     }
     // "청주:가,나/충주:다" 꼴로 직제를 만든다.

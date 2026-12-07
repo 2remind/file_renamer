@@ -234,7 +234,7 @@ static partial class Tests
         var e5 = open(); e5.AddRegion("A&B"); e5.AddOrgs("<초> \"따옴표\"");
         e5.PickSavePath = () => template; e5.SaveTemplate();
         var rows = XlsxReader.ReadRows(template);
-        Check("양식: 1행은 제목", rows[0].Length == 2 && rows[0][0] == "지역" && rows[0][1] == "기관");
+        Check("양식: 1행은 제목", rows[0].Length == 2 && rows[0][0] == "지역" && rows[0][1] == "기관(부서)");
         Check("양식: 편집 중인 직제를 왕복", OrgData.FromRows(rows).ToTsv() == before + "A&B\t<초> \"따옴표\"\n", OrgData.FromRows(rows).ToTsv());
         e5.PickSavePath = () => null; e5.SaveTemplate();
         Check("양식: 위치를 고르지 않으면 아무것도 안 함", XlsxReader.ReadRows(template).Count == rows.Count);
@@ -259,8 +259,8 @@ static partial class Tests
         {
             ShowOffscreen(g);
             var labels = AllControls(g).OfType<Label>().Select(l => l.Text).ToList();
-            Check("안내창: 설명과 예시 표", labels.Contains("1행은 제목, A열은 지역, B열은 기관 이름입니다. 위에서부터 직제순으로 적어 주세요.")
-                && new[] { "지역", "기관", "청주", "○○초", "△△초" }.All(labels.Contains), string.Join("/", labels));
+            Check("안내창: 설명과 예시 표", labels.Contains("1행은 제목, A열은 지역, B열은 기관(부서) 이름입니다. 위에서부터 직제순으로 적어 주세요.\r\n부서는 교육지원청 아래에 적고, 지역이 빈 칸이면 윗줄의 지역으로 봅니다.")
+                && new[] { "지역", "기관(부서)", "청주", "청주교육지원청", "행정국 총무과", "○○초" }.All(labels.Contains), string.Join("/", labels));
             AllControls(g).OfType<Button>().First(b => b.Text == "양식 저장").PerformClick();
             Check("안내창: 양식 저장을 눌러도 창은 남음", templates == 1 && g.Visible && g.DialogResult == DialogResult.None);
             AllControls(g).OfType<Button>().First(b => b.Text == "파일 고르기").PerformClick();
@@ -300,7 +300,7 @@ static partial class Tests
         new OrgStore(path).Save(f.Result);
         Check("이름: 저장할 수 있음", new OrgStore(path).Load().SameAs(f.Result));
         var rows = OrgData.FromRows(new[] { new[] { "지역", "기관" }, new[] { "청\u0001주", "가\u0002초" }, new[] { "\u0003", "나초" } });
-        Check("이름: 엑셀에서 불러올 때도 뺌", rows.ToTsv() == "청주\t가초\n", rows.ToTsv());
+        Check("이름: 엑셀에서 불러올 때도 뺌", rows.ToTsv() == "청주\t가초\n청주\t나초\n", rows.ToTsv());
     }
 
     // 안내창이 떠 있을 때의 알림은 그 창이 주인

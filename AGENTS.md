@@ -19,7 +19,7 @@
 |---|---|
 | `src/` | 프로그램 코드 (`src/AGENTS.md`) |
 | `tests/` | 시험 (`tests/AGENTS.md`) |
-| `data/` | 기본 직제 `orgs_default.tsv`(지역 TAB 기관, exe에 리소스로 포함) |
+| `data/` | 기본 직제. 관리하는 원본은 `orgs_default.xlsx`(A 지역, B 기관·부서), 고친 뒤 `sh tools/gen_orgs.sh`로 `orgs_default.tsv`(exe에 리소스로 포함)를 만듦 |
 | `tools/` | 보조 도구: `GenOrgs.cs`·`gen_orgs.sh`(기본 직제 생성), `make_icon.py`(아이콘 생성) |
 | `images/` | `screenshot.png`(README용 화면 사진, `Tests.exe screen`으로 만듦) |
 | `docs/` | 설계서·구현 계획서(`docs/superpowers/`), 진행 상황(`progress.md`), 버전 이력(`change.md`) |

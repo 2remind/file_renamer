@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -8,6 +9,7 @@ namespace FileRenamer
     static class OrgMatcher
     {
         static readonly Regex NonName = new Regex("[^0-9A-Za-z\uAC00-\uD7A3]");
+        static readonly Regex Bureau = new Regex(@"^\S+국\s+");   // "행정국 총무과"의 "행정국 "
         static readonly string[][] ShortNames = new string[][]
         {
             new[] { "유치원", "유" },
@@ -26,20 +28,43 @@ namespace FileRenamer
             return s;
         }
 
+        // 이름이 과·센터로 끝나면 교육지원청의 부서로 본다.
+        static bool IsDepartment(string name)
+        {
+            return name.EndsWith("과") || name.EndsWith("센터");
+        }
+
+        // "교육과정"의 "교육과"는 부서가 아니다.
+        static bool Contains(string text, string name)
+        {
+            if (!name.EndsWith("교육과")) return text.Contains(name);
+            for (int at = text.IndexOf(name, StringComparison.Ordinal); at >= 0; at = text.IndexOf(name, at + 1, StringComparison.Ordinal))
+                if (at + name.Length == text.Length || text[at + name.Length] != '정') return true;
+            return false;
+        }
+
         // 일치한 기관의 orgs 안 위치. 없으면 -1.
+        // 부서는 학교·기관을 찾지 못했거나 교육지원청만 찾았을 때 고른다.
         public static int Match(string fileName, IList<string> orgs)
         {
             string stem, ext;
             NameParts.Split(fileName, out stem, out ext);
             string text = Normalize(stem);
-            int best = -1, bestLen = 0;
+            int best = -1, bestLen = 0, dept = -1, deptLen = 0;
             for (int i = 0; i < orgs.Count; i++)
             {
                 string n = Normalize(orgs[i]);
-                if (n.Length == 0 || !text.Contains(n)) continue;
-                if (n.Length > bestLen) { best = i; bestLen = n.Length; }
+                // 부서는 국 이름을 떼고 비교한다. 파일 이름에 국이 있든 없든 찾는다.
+                if (IsDepartment(n)) n = Normalize(Bureau.Replace(orgs[i], ""));
+                if (n.Length == 0 || !Contains(text, n)) continue;
+                if (IsDepartment(n))
+                {
+                    if (n.Length > deptLen) { dept = i; deptLen = n.Length; }
+                }
+                else if (n.Length > bestLen) { best = i; bestLen = n.Length; }
             }
-            return best;
+            bool useDept = dept >= 0 && (best < 0 || Normalize(orgs[best]).EndsWith("교육지원청"));
+            return useDept ? dept : best;
         }
     }
 }

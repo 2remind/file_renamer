@@ -45,15 +45,17 @@ namespace FileRenamer
             return sb.ToString().Trim();
         }
 
-        // 1행은 제목이라 건너뛴다. A=지역, B=기관.
+        // 1행은 제목이라 건너뛴다. A=지역, B=기관(부서). 지역이 빈 칸(병합한 칸 포함)이면 윗줄의 지역이다.
         public static OrgData FromRows(IList<string[]> rows)
         {
             OrgData d = new OrgData();
+            string region = "";
             for (int i = 1; i < rows.Count; i++)
             {
                 string[] row = rows[i];
-                string region = row.Length > 0 ? CleanName(row[0]) : "";
+                string name = row.Length > 0 ? CleanName(row[0]) : "";
                 string org = row.Length > 1 ? CleanName(row[1]) : "";
+                if (name != "") region = name;
                 if (region == "" || org == "") continue;
                 d.Add(region, org);
             }

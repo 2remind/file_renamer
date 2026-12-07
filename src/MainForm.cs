@@ -187,7 +187,7 @@ namespace FileRenamer
             Grid.Columns.Add("#", (int)(45 * k), HorizontalAlignment.Right);
             Grid.Columns.Add("현재 이름", (int)(260 * k));
             Grid.Columns.Add("바뀔 이름", (int)(280 * k));
-            Grid.Columns.Add("직제 일치", (int)(110 * k));
+            Grid.Columns.Add("직제 일치", (int)(190 * k));
             Grid.Columns.Add("폴더", (int)(260 * k));
             Grid.RetrieveVirtualItem += RetrieveItem;
             Grid.ColumnClick += ColumnClicked;

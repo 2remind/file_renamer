@@ -37,7 +37,7 @@ namespace FileRenamer
         public OrgImportGuideForm(Action saveTemplate)
         {
             var table = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, CellBorderStyle = TableLayoutPanelCellBorderStyle.Single };
-            foreach (string cell in new[] { "지역", "기관", "청주", "○○초", "청주", "△△초" })
+            foreach (string cell in new[] { "지역", "기관(부서)", "청주", "청주교육지원청", "청주", "행정국 총무과", "청주", "○○초" })
                 table.Controls.Add(new Label { Text = cell, AutoSize = true, Margin = new Padding(8, 4, 8, 4) });
 
             var template = OrgUpdateForm.NewButton("양식 저장");
@@ -48,7 +48,7 @@ namespace FileRenamer
             cancel.DialogResult = DialogResult.Cancel;
             AcceptButton = pick;
             CancelButton = cancel;
-            Arrange(new Control[] { OrgUpdateForm.NewLabel("1행은 제목, A열은 지역, B열은 기관 이름입니다. 위에서부터 직제순으로 적어 주세요."), table }, template, pick, cancel);
+            Arrange(new Control[] { OrgUpdateForm.NewLabel("1행은 제목, A열은 지역, B열은 기관(부서) 이름입니다. 위에서부터 직제순으로 적어 주세요.\r\n부서는 교육지원청 아래에 적고, 지역이 빈 칸이면 윗줄의 지역으로 봅니다."), table }, template, pick, cancel);
         }
     }
 
