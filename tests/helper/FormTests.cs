@@ -66,6 +66,23 @@ static partial class Tests
         form.DoKeepDigits();
         Check("화면: 숫자 남기기", form.Model.Items[0].NewStem == "", form.Model.Items[0].NewName);
 
+
+        // 적용이 실패해 되돌리지 못한 파일이 생기면, 그 전 적용은 더 이상 되돌리지 않는다(다른 파일을 옮길 수 있으므로)
+        form.Model.ResetNames(); form.Model.Items[0].SetNewName("먼저.hwp"); form.DoApply();
+        Check("화면: 실패 전 적용", said == "완료했습니다." && form.Model.HasLastApplied, said);
+        string orig0 = form.Model.Items[0].FullPath, orig1 = form.Model.Items[1].FullPath;
+        form.Model.Items[0].SetNewName("둘째.hwp"); form.Model.Items[1].SetNewName("셋째.hwp");
+        string final1 = Path.Combine(src, "셋째.hwp");
+        Action<string, string> realMove = Applier.MoveFile;
+        Applier.MoveFile = (a, b) => { if (b == final1 || b == orig0) throw new IOException("막힘"); realMove(a, b); };
+        said = null; warned = null;
+        try { form.DoApply(); }
+        finally { Applier.MoveFile = realMove; }
+        Check("화면: 되돌리지 못한 파일이 생기면 알림", said == null && warned != null && warned.Contains("원래대로 돌리지 못한 파일") && warned.Contains("이전 적용은 더 이상 되돌릴 수 없습니다."), warned);
+        Check("화면: 되돌리지 못한 파일이 생기면 적용 되돌리기 끔", !form.Model.HasLastApplied);
+        form.DoUndoApply();
+        Check("화면: 그 뒤 적용 되돌리기 없음", said == "되돌릴 적용이 없습니다." && File.Exists(orig1), said);
+
         form.RegionBox.SelectedItem = "단양"; form.Close();
         Check("화면: 닫을 때 설정 저장", Settings.Load(Path.Combine(dir, "settings.xml")).Region == "단양");
 

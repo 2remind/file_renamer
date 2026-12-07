@@ -696,7 +696,12 @@ namespace FileRenamer
         void NotifyFailure(ApplyResult r)
         {
             string msg = "적용하지 못했습니다.\n" + string.Join("\n", r.Errors);
-            if (r.Stranded.Count > 0) msg += "\n\n원래대로 돌리지 못한 파일(원래 경로 ← 지금 위치):\n" + string.Join("\n", r.Stranded);
+            if (r.Stranded.Count > 0)
+            {
+                msg += "\n\n원래대로 돌리지 못한 파일(원래 경로 ← 지금 위치):\n" + string.Join("\n", r.Stranded);
+                if (Model.HasLastApplied) msg += "\n\n이전 적용은 더 이상 되돌릴 수 없습니다.";
+                Model.ForgetLastApplied();   // 디스크가 기록과 달라져 적용 되돌리기가 엉뚱한 파일을 옮길 수 있다
+            }
             else msg += "\n\n모든 파일을 원래대로 돌렸습니다.";
             NotifyError(msg);
         }

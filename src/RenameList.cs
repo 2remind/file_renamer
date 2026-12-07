@@ -120,6 +120,14 @@ namespace FileRenamer
             RaiseChanged();
         }
 
+        // 적용이 실패해 되돌리지 못한 파일이 생겼을 때 부른다. 디스크가 기록과 달라졌으므로 마지막 적용을 되돌리지 않는다.
+        public void ForgetLastApplied()
+        {
+            if (lastApplied == null) return;
+            lastApplied = null;
+            RaiseChanged();
+        }
+
         // 마지막 적용을 디스크에서 되돌린 뒤 목록에 남은 줄에 반영한다. 되돌리기·다시 하기는 비운다.
         public void CommitUndo()
         {
