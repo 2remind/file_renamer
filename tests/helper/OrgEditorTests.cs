@@ -42,6 +42,8 @@ static partial class Tests
         ed.ResetDefault(); ed.SaveAndClose(); Check("편집: 기본값으로 후 저장", ed.Result != null && ed.Result.Regions.Count == 10);
 
         OrgImportTests(dir);
+        OrgNameCleanTests(dir);
+        OrgOwnerTests();
 
         var src = OrgData.LoadDefault();
         var ed2 = new OrgEditorForm(src); ed2.Confirm = _ => true; ShowOffscreen(ed2);
@@ -282,6 +284,59 @@ static partial class Tests
                 Check("선택창: 확인 " + replace, m.Choice == (replace ? OrgImportChoice.Replace : OrgImportChoice.AddNew), m.Choice + "");
             }
     }
+
+    // XML에 담지 못하는 글자(붙여 넣은 제어 문자)는 이름이 들어오는 곳에서 뺀다
+    static void OrgNameCleanTests(string dir)
+    {
+        var f = new OrgEditorForm(new OrgData()); ShowOffscreen(f);
+        f.AddRegion("청\u0001주\uFFFF");
+        f.AddOrgs("가\u000B초\n\u0002\n\uD800나초\n\uD83C\uDFEB초");
+        f.Orgs.ClearSelected(); f.Orgs.SetSelected(0, true); f.EditOrg("다\u001F초");
+        f.AddRegion("충주"); f.RenameRegion("제\u0000천");
+        f.SaveAndClose();
+        const string want = "청주\t다초\n청주\t나초\n청주\t\uD83C\uDFEB초\n";
+        Check("이름: 담지 못하는 글자는 뺌", f.Result.ToTsv() == want && f.Result.Regions[1].Name == "제천", f.Result.ToTsv());
+        var path = Path.Combine(dir, "clean", "orgs.xml");
+        new OrgStore(path).Save(f.Result);
+        Check("이름: 저장할 수 있음", new OrgStore(path).Load().SameAs(f.Result));
+        var rows = OrgData.FromRows(new[] { new[] { "지역", "기관" }, new[] { "청\u0001주", "가\u0002초" }, new[] { "\u0003", "나초" } });
+        Check("이름: 엑셀에서 불러올 때도 뺌", rows.ToTsv() == "청주\t가초\n", rows.ToTsv());
+    }
+
+    // 안내창이 떠 있을 때의 알림은 그 창이 주인
+    static void OrgOwnerTests()
+    {
+        using (var ed = new OrgEditorForm(new OrgData()))
+        using (var guide = new OrgImportGuideForm(() => { }))
+        {
+            ShowOffscreen(ed); ShowOffscreen(guide);
+            ed.ActiveWindow = () => guide;
+            IntPtr owner = IntPtr.Zero;
+            var timer = new Timer { Interval = 50 };
+            timer.Tick += (s, e) => EnumThreadWindows(GetCurrentThreadId(), (h, l) =>
+            {
+                var cls = new System.Text.StringBuilder(32);
+                GetClassName(h, cls, cls.Capacity);
+                if (cls.ToString() != "#32770") return true;
+                owner = GetWindow(h, 4);   // GW_OWNER
+                PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
+                timer.Stop();
+                return false;
+            }, IntPtr.Zero);
+            timer.Start();
+            ed.Notify("시험 알림");
+            timer.Dispose();
+            Check("알림: 주인은 떠 있는 창", owner == guide.Handle, owner + " / " + guide.Handle + " / " + ed.Handle);
+        }
+    }
+
+    delegate bool WindowProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")]
+    static extern bool EnumThreadWindows(uint threadId, WindowProc proc, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int max);
+    [DllImport("user32.dll")]
+    static extern IntPtr GetWindow(IntPtr hWnd, int cmd);
 
     static List<Control> AllControls(Control root)
     {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml;
@@ -88,7 +89,30 @@ namespace FileRenamer
 
         public void Backup()
         {
-            File.Copy(path, Path.Combine(Path.GetDirectoryName(path), "orgs.backup.xml"), true);
+            File.Copy(path, FreeName("backup"));
+        }
+
+        // 내용이 망가진 파일이면 옆으로 옮기고 옮긴 경로를 돌려준다. 잠겼거나 권한이 없는 파일은 그대로 둔다.
+        public string SetAsideBroken()
+        {
+            if (!File.Exists(path)) return null;
+            try { ReadRoot(); return null; }
+            catch (InvalidDataException e)
+            {
+                if (!(e.InnerException is XmlException)) return null;
+            }
+            string moved = FreeName("broken");
+            File.Move(path, moved);
+            return moved;
+        }
+
+        // 이미 있는 파일을 덮어쓰지 않는 "orgs.종류-날짜-시각.xml" 이름
+        string FreeName(string kind)
+        {
+            string stem = Path.Combine(Path.GetDirectoryName(path), "orgs." + kind + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+            string name = stem + ".xml";
+            for (int i = 2; File.Exists(name) || Directory.Exists(name); i++) name = stem + "-" + i + ".xml";
+            return name;
         }
 
         public void Reset()

@@ -184,13 +184,6 @@ static partial class Tests
         st.Save(Org("R:옛것,새것"));
         Check("기준: 1.0.0 파일을 저장해도 1.0.0 기준", st.LoadBaseline().SameAs(OrgData.LoadLegacyDefault()) && Show(st.Load()) == "R:옛것,새것");
 
-        string backup = Path.Combine(dir, "base", "orgs.backup.xml");
-        st.Backup();
-        string first = File.ReadAllText(p);
-        Check("백업: 같은 폴더에 복사", File.Exists(backup) && File.ReadAllText(backup) == first);
-        st.Save(Org("R:다른것")); st.Backup();
-        Check("백업: 덮어씀", File.ReadAllText(backup) == File.ReadAllText(p) && File.ReadAllText(backup) != first);
-
         File.WriteAllText(p, "망가짐");
         bool loadThrew = false; try { st.LoadBaseline(); } catch (InvalidDataException) { loadThrew = true; }
         Check("기준: 망가진 파일은 InvalidDataException", loadThrew);

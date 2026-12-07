@@ -17,7 +17,8 @@ namespace FileRenamer
         public Button DetailButton;
         public TextBox DetailBox;
 
-        public OrgUpdateForm(IList<string> added, IList<string> removed)
+        // orderOnly: 기본 직제의 기관은 그대로이고 순서만 바뀜
+        public OrgUpdateForm(IList<string> added, IList<string> removed, bool orderOnly)
         {
             Text = "직제 업데이트";
             Font = new Font("맑은 고딕", 9f);
@@ -27,8 +28,8 @@ namespace FileRenamer
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
-            bool orderOnly = added.Count == 0 && removed.Count == 0;
-            Summary = NewLabel(orderOnly ? "기관 순서가 바뀌었습니다." : "새 기관 " + added.Count + "곳 · 없어진 기관 " + removed.Count + "곳");
+            bool nothing = added.Count == 0 && removed.Count == 0;
+            Summary = NewLabel(orderOnly ? "기관 순서가 바뀌었습니다." : nothing ? "추가할 새 기관이 없습니다." : "새 기관 " + added.Count + "곳 · 없어진 기관 " + removed.Count + "곳");
             DetailBox = new TextBox
             {
                 Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Visible = false,
@@ -36,7 +37,7 @@ namespace FileRenamer
                 Text = "[새 기관]\r\n" + string.Join("\r\n", added) + "\r\n\r\n[없어진 기관]\r\n" + string.Join("\r\n", removed)
             };
             DetailButton = NewButton("자세히");
-            DetailButton.Visible = !orderOnly;
+            DetailButton.Visible = !nothing;
             DetailButton.Click += (s, e) => DetailBox.Visible = !DetailBox.Visible;
 
             AddRadio = NewRadio("새 기관만 추가 (내 순서·수정은 그대로)");

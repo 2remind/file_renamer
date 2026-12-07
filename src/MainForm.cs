@@ -27,7 +27,7 @@ namespace FileRenamer
         // 직제 편집 창을 띄워 편집한 직제를 돌려준다. 취소하면 null. 시험에서는 바꿔 끼운다.
         public Func<OrgData, OrgData> EditOrgs;
         // 기본 직제가 바뀌었을 때 어떻게 할지 묻는다. 인자는 새 기관과 없어진 기관.
-        public Func<IList<string>, IList<string>, OrgUpdateChoice> AskOrgUpdate;
+        public Func<IList<string>, IList<string>, bool, OrgUpdateChoice> AskOrgUpdate;   // (새 기관, 없어진 기관, 순서만 바뀜)
         public Func<OrgData> CurrentDefault = OrgData.LoadDefault;
 
         static readonly string[] SeparatorNames = { "_", ".", "-", "공백", "없음" };
@@ -76,9 +76,9 @@ namespace FileRenamer
                     return ed.Result;
                 }
             };
-            AskOrgUpdate = (added, removed) =>
+            AskOrgUpdate = (added, removed, orderOnly) =>
             {
-                using (var f = new OrgUpdateForm(added, removed))
+                using (var f = new OrgUpdateForm(added, removed, orderOnly))
                 {
                     f.ShowDialog(this);
                     return f.Choice;
@@ -348,13 +348,17 @@ namespace FileRenamer
         }
 
         // 편집한 직제를 저장하고 지역 상자를 새로 채운다. 고른 지역이 없어졌으면 첫 지역을 고른다.
-        // 저장하지 못해도 이번 실행에서는 편집한 직제를 쓴다.
+        // 저장하지 못해도 이번 실행에서는 편집한 직제를 쓴다. 내용이 망가진 직제 파일은 옮겨 두고 저장한다.
         public void DoEditOrgs()
         {
             OrgData edited = EditOrgs(orgData);
             if (edited == null) return;
-            string saveError = null;
-            try { orgStore.Save(edited); }
+            string saveError = null, moved = null;
+            try
+            {
+                moved = orgStore.SetAsideBroken();
+                orgStore.Save(edited);
+            }
             catch (Exception e)
             {
                 if (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException) saveError = e.Message;
@@ -362,7 +366,9 @@ namespace FileRenamer
             }
             orgData = edited;
             FillRegions();
-            if (saveError != null) NotifyError("직제를 저장하지 못했습니다. 편집한 직제는 프로그램을 끌 때까지만 씁니다.\r\n" + saveError);
+            string where = moved == null ? "" : "\r\n읽지 못하던 이전 직제 파일은 여기로 옮겼습니다.\r\n" + moved;
+            if (saveError != null) NotifyError("직제를 저장하지 못했습니다. 편집한 직제는 프로그램을 끌 때까지만 씁니다.\r\n" + saveError + where);
+            else if (moved != null) Notify("직제를 저장했습니다." + where);
         }
 
         void FillRegions()
@@ -387,12 +393,21 @@ namespace FileRenamer
 
             OrgData updated = orgData;
             bool change = false;
+            string done = null;
             if (!orgData.SameAs(latest))
             {
-                OrgUpdateChoice choice = AskOrgUpdate(OrgData.Missing(latest, baseline), OrgData.Missing(baseline, latest));
+                OrgData merged = OrgData.Merge(orgData, latest, baseline);
+                List<string> added = OrgData.Missing(merged, orgData);   // '새 기관만 추가'가 실제로 넣는 것
+                List<string> removed = OrgData.Missing(baseline, latest);
+                bool orderOnly = removed.Count == 0 && OrgData.Missing(latest, baseline).Count == 0;
+                OrgUpdateChoice choice = AskOrgUpdate(added, removed, orderOnly);
                 if (choice == OrgUpdateChoice.Later) return;
                 change = choice != OrgUpdateChoice.Keep;
-                if (choice == OrgUpdateChoice.AddNew) updated = OrgData.Merge(orgData, latest, baseline);
+                if (choice == OrgUpdateChoice.AddNew)
+                {
+                    updated = merged;
+                    done = "새 기관 " + added.Count + "곳을 추가했습니다.";
+                }
                 else if (choice == OrgUpdateChoice.Replace) updated = latest;
             }
             try
@@ -403,12 +418,13 @@ namespace FileRenamer
             catch (Exception e)
             {
                 if (!(e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)) throw;
-                Notify("직제를 저장하지 못했습니다. 직제는 바꾸지 않았습니다.\r\n" + e.Message);
+                NotifyError("직제를 저장하지 못했습니다. 직제는 바꾸지 않았습니다.\r\n" + e.Message);
                 return;
             }
             if (!change) return;
             orgData = updated;
             FillRegions();
+            if (done != null) Notify(done);
         }
 
         void LoadSettings()

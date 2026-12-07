@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Xml;
 
 namespace FileRenamer
 {
@@ -31,6 +32,19 @@ namespace FileRenamer
             if (!r.Orgs.Contains(org)) r.Orgs.Add(org);
         }
 
+        // 지역·기관 이름에서 XML에 담지 못하는 글자(붙여 넣은 제어 문자 등)를 빼고 앞뒤 공백을 없앤다.
+        public static string CleanName(string name)
+        {
+            StringBuilder sb = new StringBuilder();
+            string s = name ?? "";
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (XmlConvert.IsXmlChar(s[i])) sb.Append(s[i]);
+                else if (i + 1 < s.Length && XmlConvert.IsXmlSurrogatePair(s[i + 1], s[i])) sb.Append(s[i]).Append(s[++i]);
+            }
+            return sb.ToString().Trim();
+        }
+
         // 1행은 제목이라 건너뛴다. A=지역, B=기관.
         public static OrgData FromRows(IList<string[]> rows)
         {
@@ -38,8 +52,8 @@ namespace FileRenamer
             for (int i = 1; i < rows.Count; i++)
             {
                 string[] row = rows[i];
-                string region = row.Length > 0 ? row[0].Trim() : "";
-                string org = row.Length > 1 ? row[1].Trim() : "";
+                string region = row.Length > 0 ? CleanName(row[0]) : "";
+                string org = row.Length > 1 ? CleanName(row[1]) : "";
                 if (region == "" || org == "") continue;
                 d.Add(region, org);
             }

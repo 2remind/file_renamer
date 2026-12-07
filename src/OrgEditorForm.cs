@@ -20,6 +20,7 @@ namespace FileRenamer
         public Func<string> PickSavePath;
         public Func<string, string, string> Ask;   // (질문, 처음 값) -> 입력값, 취소하면 null
         public Action<string> Notify;
+        public Func<IWin32Window> ActiveWindow = () => Form.ActiveForm;   // 안내창이 떠 있으면 그 창
         public OrgData Result;
 
         OrgData data;
@@ -31,8 +32,8 @@ namespace FileRenamer
         public OrgEditorForm(OrgData source)
         {
             data = source.Clone();
-            Confirm = q => MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-            Notify = m => MessageBox.Show(this, m, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Confirm = q => MessageBox.Show(DialogOwner(), q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+            Notify = m => MessageBox.Show(DialogOwner(), m, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             PickXlsx = PickXlsxDialog;
             PickSavePath = PickSaveDialog;
             ShowImportGuide = () => { using (var f = new OrgImportGuideForm(SaveTemplate)) return f.ShowDialog(this) == DialogResult.OK; };
@@ -78,6 +79,8 @@ namespace FileRenamer
 
             RefillRegions(0);
         }
+
+        IWin32Window DialogOwner() { return ActiveWindow() ?? this; }
 
         // ---------- 화면 만들기 ----------
 
@@ -193,7 +196,7 @@ namespace FileRenamer
 
         public void AddRegion(string name)
         {
-            name = (name ?? "").Trim();
+            name = OrgData.CleanName(name);
             if (name == "") { Say("지역 이름을 입력하세요."); return; }
             if (data.Find(name) != null) { Say("이미 있는 지역입니다: " + name); return; }
             Say("");
@@ -206,7 +209,7 @@ namespace FileRenamer
         {
             OrgRegion r = CurrentRegion();
             if (r == null) return;
-            name = (name ?? "").Trim();
+            name = OrgData.CleanName(name);
             if (name == "") { Say("지역 이름을 입력하세요."); return; }
             OrgRegion other = data.Find(name);
             if (other != null && other != r) { Say("이미 있는 지역입니다: " + name); return; }
@@ -248,7 +251,7 @@ namespace FileRenamer
             List<int> added = new List<int>();
             foreach (string line in (multiline ?? "").Replace("\r", "").Split('\n'))
             {
-                string o = line.Trim();
+                string o = OrgData.CleanName(line);
                 if (o == "") continue;
                 if (r.Orgs.Contains(o)) { skipped++; continue; }
                 int at = first + added.Count;
@@ -265,7 +268,7 @@ namespace FileRenamer
         {
             OrgRegion r = CurrentRegion();
             if (r == null || Orgs.SelectedIndices.Count != 1) { Say("고칠 기관을 하나만 고르세요."); return; }
-            name = (name ?? "").Trim();
+            name = OrgData.CleanName(name);
             if (name == "") { Say("기관 이름을 입력하세요."); return; }
             int i = Orgs.SelectedIndex;
             int dup = r.Orgs.IndexOf(name);
@@ -399,14 +402,14 @@ namespace FileRenamer
             }
         }
 
-        static string PickSaveDialog()
+        string PickSaveDialog()
         {
             using (SaveFileDialog d = new SaveFileDialog())
             {
                 d.Title = "직제 엑셀 양식 저장";
                 d.Filter = "엑셀 파일 (*.xlsx)|*.xlsx";
                 d.FileName = "직제 양식.xlsx";
-                return d.ShowDialog() == DialogResult.OK ? d.FileName : null;
+                return d.ShowDialog(DialogOwner()) == DialogResult.OK ? d.FileName : null;
             }
         }
 
