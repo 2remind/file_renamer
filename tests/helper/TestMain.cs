@@ -25,6 +25,8 @@ static partial class Tests
         OrgMatcherTests();
         string orgDir = NewTempDir();
         try { OrgDataTests(orgDir); } finally { Directory.Delete(orgDir, true); }
+        string storeDir = NewTempDir();
+        try { StoreTests(storeDir); } finally { Directory.Delete(storeDir, true); }
         Console.WriteLine("PASS " + passed + " / FAIL " + failed);
         return failed == 0 ? 0 : 1;
     }

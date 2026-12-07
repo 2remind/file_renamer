@@ -82,4 +82,19 @@ static partial class Tests
         Check("기본 직제: 409곳", def.Regions.Sum(r => r.Orgs.Count) == 409);
         Check("기본 직제: 청주 첫 기관", def.Find("청주").Orgs[0] == "청주교육지원청");
     }
+    static void StoreTests(string dir)
+    {
+        var p = Path.Combine(dir, "a", "orgs.xml"); var st = new OrgStore(p);
+        Check("직제 저장소: 처음엔 기본값, 파일 안 만듦", st.Load().Regions.Count == 10 && !File.Exists(p));
+        var d = st.Load(); d.Find("단양").Orgs.Add("단양고"); d.Regions.Add(new OrgRegion { Name = "고교", Orgs = new List<string>{"청주고"} }); st.Save(d);
+        var again = new OrgStore(p).Load();
+        Check("직제 저장소: 저장·다시 읽기", again.Find("단양").Orgs.Last() == "단양고" && again.Find("고교").Orgs[0] == "청주고");
+        File.WriteAllText(p, "망가짐"); bool threw = false; try { st.Load(); } catch (InvalidDataException) { threw = true; }
+        Check("직제 저장소: 망가진 파일 알림·보존", threw && File.ReadAllText(p) == "망가짐");
+        st.Reset(); Check("직제 저장소: 기본값으로", !File.Exists(p) && st.Load().Regions.Count == 10);
+        var sp = Path.Combine(dir, "settings.xml");
+        var s = Settings.Load(sp); Check("설정: 기본값", s.Region == "청주" && s.OrgOrder && s.Separator == "_" && s.Digits == 0);
+        s.Region = "단양"; s.Separator = ""; s.MoveDir = @"D:\정리"; s.Save(sp);
+        var s2 = Settings.Load(sp); Check("설정: 저장·다시 읽기", s2.Region == "단양" && s2.Separator == "" && s2.MoveDir == @"D:\정리");
+    }
 }
