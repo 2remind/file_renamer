@@ -132,6 +132,45 @@ static partial class Tests
         Check("끌기: 끌지 않고 떼면 그 줄만", sel4() == "2", sel4());
         SendMessage(o4.Handle, 0x201, (IntPtr)1, at(4)); SendMessage(o4.Handle, 0x202, IntPtr.Zero, at(4));
         Check("끌기: 고르지 않은 줄을 누르면 그 줄만", sel4() == "4", sel4());
+        // 조합키는 메시지의 wParam으로 판단한다: Ctrl이 실린 누름은 붙잡지 않고 기본 동작에 넘긴다
+        reset(new[] { 1, 2 });
+        SendMessage(o4.Handle, 0x201, (IntPtr)(1 | 8), at(2));
+        Check("끌기: Ctrl이 실린 누름은 기본 동작에 넘김", sel4() != "1,2", sel4());
+        SendMessage(o4.Handle, 0x202, (IntPtr)8, at(2));
+        // 두 번 누름도 누름처럼 선택 유지
+        reset(new[] { 1, 2 });
+        SendMessage(o4.Handle, 0x203, (IntPtr)1, at(2));
+        Check("끌기: 고른 줄을 두 번 눌러도 선택 유지", sel4() == "1,2", sel4());
+        SendMessage(o4.Handle, 0x202, IntPtr.Zero, at(2));
+        // 누른 채로 있다가 버튼 없이 움직이면(떼는 것을 놓침) 잡은 마우스를 놓는다
+        reset(new[] { 1, 2 });
+        SendMessage(o4.Handle, 0x201, (IntPtr)1, at(2));
+        bool held = o4.Capture;
+        SendMessage(o4.Handle, 0x200, IntPtr.Zero, at(3));
+        Check("끌기: 떼는 것을 놓치면 마우스를 놓음", held && !o4.Capture && sel4() == "1,2", "held " + held + " capture " + o4.Capture + " / " + sel4());
+        // 고르지 않은 줄을 눌러 바로 끌면 선택 바뀜을 알린다 (끌기는 바로 취소)
+        reset(new[] { 0 });
+        int changed = 0; EventHandler onChange = (s, e) => changed++;
+        QueryContinueDragEventHandler cancel = (s, e) => e.Action = DragAction.Cancel;
+        o4.SelectedIndexChanged += onChange; o4.QueryContinueDrag += cancel;
+        SendMessage(o4.Handle, 0x201, (IntPtr)1, at(3));
+        // 끌기 고리는 OLE 창에 입력이 와야 QueryContinueDrag를 부르므로, OLE가 마우스를 잡으면 그 창에 Esc를 보낸다
+        uint uiThread = GetCurrentThreadId(); IntPtr listHandle = o4.Handle;
+        var waker = new System.Threading.Thread(() =>
+        {
+            for (int k = 0; k < 100; k++)
+            {
+                System.Threading.Thread.Sleep(50);
+                var g = new GuiThreadInfo(); g.cbSize = Marshal.SizeOf(g);
+                if (GetGUIThreadInfo(uiThread, ref g) && g.hwndCapture != IntPtr.Zero && g.hwndCapture != listHandle)
+                { PostMessage(g.hwndCapture, 0x100, (IntPtr)0x1B, IntPtr.Zero); return; }
+            }
+        }) { IsBackground = true };
+        waker.Start();
+        SendMessage(o4.Handle, 0x200, (IntPtr)1, (IntPtr)(at(3).ToInt32() + 50));
+        o4.SelectedIndexChanged -= onChange; o4.QueryContinueDrag -= cancel;
+        SendMessage(o4.Handle, 0x202, IntPtr.Zero, at(3));
+        Check("끌기: 고르지 않은 줄을 바로 끌면 선택 바뀜을 알림", changed >= 1 && sel4() == "3" && items() == "가|나|다|라|마", changed + " / " + sel4() + " / " + items());
 
         // 자기 목록에서 시작한 끌기만 받는다
         MethodInfo dragOver = typeof(Control).GetMethod("OnDragOver", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -142,6 +181,10 @@ static partial class Tests
         var stranger = new DragEventArgs(new DataObject(typeof(DragListBox).FullName, other), 1, 0, 0, DragDropEffects.All, DragDropEffects.Move);
         dragOver.Invoke(o4, new object[] { stranger });
         Check("끌기: 다른 목록의 끌기는 받지 않음", stranger.Effect == DragDropEffects.None, stranger.Effect.ToString());
+        MethodInfo dragEnter = typeof(Control).GetMethod("OnDragEnter", BindingFlags.NonPublic | BindingFlags.Instance);
+        var entering = new DragEventArgs(new DataObject(DataFormats.Text, "가"), 1, 0, 0, DragDropEffects.All, DragDropEffects.Move);
+        dragEnter.Invoke(o4, new object[] { entering });
+        Check("끌기: 들어올 때도 다른 데이터는 받지 않음", entering.Effect == DragDropEffects.None, entering.Effect.ToString());
         other.Dispose();
 
         reset(new[] { 0 }); ed4.MoveOrgsTo(5); ed4.SaveAndClose();
@@ -150,4 +193,17 @@ static partial class Tests
 
     [DllImport("user32.dll")]
     static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")]
+    static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")]
+    static extern bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
+    [StructLayout(LayoutKind.Sequential)]
+    struct GuiThreadInfo
+    {
+        public int cbSize, flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public Rectangle rcCaret;   // RECT와 같은 크기 (int 넷)
+    }
 }
