@@ -15,7 +15,8 @@ namespace FileRenamer
         class EntryState
         {
             public FileEntry Entry;
-            public string NewName;
+            public string NewStem;
+            public string NewExt;
             public string MatchedOrg;
         }
 
@@ -31,7 +32,7 @@ namespace FileRenamer
 
         List<EntryState> Snapshot()
         {
-            return items.Select(e => new EntryState { Entry = e, NewName = e.NewName, MatchedOrg = e.MatchedOrg }).ToList();
+            return items.Select(e => new EntryState { Entry = e, NewStem = e.NewStem, NewExt = e.NewExt, MatchedOrg = e.MatchedOrg }).ToList();
         }
 
         void Restore(List<EntryState> snap)
@@ -39,7 +40,8 @@ namespace FileRenamer
             items.Clear();
             foreach (EntryState s in snap)
             {
-                s.Entry.NewName = s.NewName;
+                s.Entry.NewStem = s.NewStem;
+                s.Entry.NewExt = s.NewExt;
                 s.Entry.MatchedOrg = s.MatchedOrg;
                 items.Add(s.Entry);
             }
@@ -106,7 +108,9 @@ namespace FileRenamer
                     string full = Path.GetFullPath(f);
                     if (!known.Add(full)) continue;
                     string name = Path.GetFileName(full);
-                    added.Add(new FileEntry { LoadedName = name, Dir = Path.GetDirectoryName(full), CurrentName = name, NewName = name, MatchedOrg = null });
+                    var entry = new FileEntry { LoadedName = name, Dir = Path.GetDirectoryName(full), CurrentName = name, MatchedOrg = null };
+                    entry.SetNewName(name);
+                    added.Add(entry);
                 }
             }
             if (added.Count == 0) return 0;
@@ -206,35 +210,32 @@ namespace FileRenamer
             return r;
         }
 
-        // 미리보기 이름에 f를 적용한다. targets == null이면 전체. 이름 부분(stem)에만 적용한다.
+        // 미리보기 이름의 이름 부분(stem)에 f를 적용한다. targets == null이면 전체.
         public void ApplyStem(Func<string, string> f, IList<int> targets)
         {
-            Apply(name =>
-            {
-                string stem, ext;
-                NameParts.Split(name, out stem, out ext);
-                return NameParts.Join(f(stem), ext);
-            }, targets);
+            Apply(e => new KeyValuePair<string, string>(f(e.NewStem), e.NewExt), targets);
         }
 
-        // 미리보기 이름 전체(확장자 포함)에 f를 적용한다.
-        public void ApplyName(Func<string, string> f, IList<int> targets)
+        // 미리보기 확장자를 바꾼다. 앞의 '.' 하나는 떼고, ""이면 확장자를 없앤다.
+        public void ApplyExtension(string ext, IList<int> targets)
         {
-            Apply(f, targets);
+            if (ext.StartsWith(".")) ext = ext.Substring(1);
+            Apply(e => new KeyValuePair<string, string>(e.NewStem, ext), targets);
         }
 
-        void Apply(Func<string, string> f, IList<int> targets)
+        void Apply(Func<FileEntry, KeyValuePair<string, string>> f, IList<int> targets)
         {
             IEnumerable<int> idx = targets == null ? Enumerable.Range(0, items.Count) : targets.Where(i => i >= 0 && i < items.Count).Distinct();
-            var changes = new List<KeyValuePair<FileEntry, string>>();
+            var changes = new List<KeyValuePair<FileEntry, KeyValuePair<string, string>>>();
             foreach (int i in idx)
             {
-                string nn = f(items[i].NewName);
-                if (!string.Equals(nn, items[i].NewName, StringComparison.Ordinal)) changes.Add(new KeyValuePair<FileEntry, string>(items[i], nn));
+                KeyValuePair<string, string> n = f(items[i]);
+                if (!string.Equals(n.Key, items[i].NewStem, StringComparison.Ordinal) || !string.Equals(n.Value, items[i].NewExt, StringComparison.Ordinal))
+                    changes.Add(new KeyValuePair<FileEntry, KeyValuePair<string, string>>(items[i], n));
             }
             if (changes.Count == 0) return;
             PushUndo();
-            foreach (var c in changes) c.Key.NewName = c.Value;
+            foreach (var c in changes) { c.Key.NewStem = c.Value.Key; c.Key.NewExt = c.Value.Value; }
             RaiseChanged();
         }
 
@@ -243,7 +244,7 @@ namespace FileRenamer
         {
             if (!items.Any(e => e.Changed || e.MatchedOrg != null)) return;
             PushUndo();
-            foreach (FileEntry e in items) { e.NewName = e.CurrentName; e.MatchedOrg = null; }
+            foreach (FileEntry e in items) { e.SetNewName(e.CurrentName); e.MatchedOrg = null; }
             RaiseChanged();
         }
 
@@ -270,15 +271,8 @@ namespace FileRenamer
                 FileEntry e = picked[k];
                 items[pos[k]] = e;
                 string num = (o.Start + o.Step * k).ToString().PadLeft(digits, '0');
-                string stem, ext;
-                NameParts.Split(e.NewName, out stem, out ext);
-                // 이름 부분을 모두 지운 ".hwp"는 Split이 통째로 stem으로 보므로, 불러온 파일의 확장자와 같으면 stem을 빈 값으로 본다.
-                string loadedStem, loadedExt;
-                NameParts.Split(e.LoadedName, out loadedStem, out loadedExt);
-                if (ext == "" && loadedExt != "" && e.NewName == "." + loadedExt) { stem = ""; ext = loadedExt; }
-                string sep = stem.Length == 0 ? "" : o.Separator;
-                string ns = o.Front ? num + sep + stem : stem + sep + num;
-                e.NewName = NameParts.Join(ns, ext);
+                string sep = e.NewStem.Length == 0 ? "" : o.Separator;
+                e.NewStem = o.Front ? num + sep + e.NewStem : e.NewStem + sep + num;
             }
             RaiseChanged();
         }

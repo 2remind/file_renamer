@@ -44,7 +44,7 @@ static partial class Tests
         Check("규칙: stem에만, 전체 대상", New(L) == "새_b10.txt|새_b2.txt|새_a.hwp");
         L.ApplyStem(x => Rules.Add(x, "!", false), new[]{ 2 });
         Check("규칙: 선택한 파일만", New(L) == "새_b10.txt|새_b2.txt|새_a!.hwp");
-        L.ApplyName(x => Rules.ChangeExtension(x, "hwpx"), new[]{ 2 });
+        L.ApplyExtension("hwpx", new[]{ 2 });
         Check("규칙: 확장자", L.Items[2].NewName == "새_a!.hwpx");
         L.Undo(); L.Undo(); Check("되돌리기 2번", New(L) == "새_b10.txt|새_b2.txt|새_a.hwp");
         L.Redo(); Check("다시 하기", L.Items[2].NewName == "새_a!.hwp");
@@ -79,5 +79,17 @@ static partial class Tests
         L.Undo();
         L.Number(new NumberOptions { Separator = "", Digits = 1, Step = 2 }, orgs, new[]{ 1, 3 });
         Check("선택한 파일만: 그 자리 안에서만 정렬", New(L) == "계획서_덕성유.hwp|1덕성유 추가자료.hwp|남성유치원 계획서.hwp|3계획서(오타).hwp");
+    
+        var D = new RenameList();
+        File.WriteAllText(Path.Combine(dir, "a.hwp"), "x");
+        File.WriteAllText(Path.Combine(dir, ".gitignore"), "x");
+        D.AddPaths(new[]{ Path.Combine(dir, "a.hwp"), Path.Combine(dir, ".gitignore") });
+        D.ApplyStem(Rules.ClearAll, new[]{ 0 });
+        D.ApplyStem(x => Rules.Add(x, "_v2", false), new[]{ 0 });
+        Check("전체 지우기 뒤 뒤에 붙이기", D.Items[0].NewName == "_v2.hwp");
+        D.ApplyStem(x => Rules.Add(x, "x", false), new[]{ 1 });
+        Check("점 파일은 통째로 이름 부분", D.Items[1].NewName == ".gitignorex");
+        D.ApplyExtension(".", new[]{ 0 });
+        Check("확장자 지우기", D.Items[0].NewName == "_v2");
     }
 }
