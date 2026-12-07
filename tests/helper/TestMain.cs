@@ -1,0 +1,28 @@
+using System;
+using System.IO;
+
+static partial class Tests
+{
+    static int passed, failed;
+
+    static void Check(string name, bool ok, string detail = "")
+    {
+        if (ok) { passed++; Console.WriteLine("PASS " + name); }
+        else { failed++; Console.WriteLine("FAIL " + name + (detail == "" ? "" : " — " + detail)); }
+    }
+
+    static string NewTempDir()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "FileRenamerTests_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    static int Main(string[] args)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        RulesTests();
+        Console.WriteLine("PASS " + passed + " / FAIL " + failed);
+        return failed == 0 ? 0 : 1;
+    }
+}
