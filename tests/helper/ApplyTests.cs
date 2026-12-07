@@ -86,6 +86,10 @@ static partial class Tests
             && plan.Moves[0].From == Path.Combine(d1, "w.txt") && plan.Moves[0].To == Path.Combine(d1, "w2.txt") && plan.Moves[0].Index == 0);
 
         string longDir = Path.Combine(dir, new string('x', 260));
+        string tdir = Path.Combine(dir, new string('y', 230 - dir.Length - 1));
+        Touch(tdir, "a.txt");
+        ApplyPlan tp = PlanOf(null, Entry(tdir, "a.txt", "b.txt"));
+        Check("검사: 임시 경로가 길면 거절", tp.Moves[0].To.Length < 260 && Msg(tp, 0) == "전체 경로가 너무 깁니다(260자 이상).");
         Check("검사: 경로 길이", Msg(PlanOf(longDir, Entry(d1, "w.txt", "w.txt")), 0) == "전체 경로가 너무 깁니다(260자 이상).");
     }
 
@@ -108,7 +112,7 @@ static partial class Tests
         ApplyResult r = Applier.Run(plan.Moves);
         Check("적용: 맞바꾸기", r.Success && File.ReadAllText(Path.Combine(d1, "B.txt")) == "A의 내용" && File.ReadAllText(Path.Combine(d1, "A.txt")) == "B의 내용");
         Check("적용: 대소문자만 변경", Directory.GetFiles(d1, "보고서.*").Select(Path.GetFileName).Single() == "보고서.hwp");
-        Check("적용: 임시 파일 남지 않음", Directory.GetFiles(d1).All(f => !f.Contains(".frtmp")));
+        Check("적용: 임시 파일 남지 않음", Directory.GetFiles(d1).All(f => !Path.GetFileName(f).StartsWith("~fr")));
 
         L.Commit(plan.Moves);
         Check("반영: 현재 이름·되돌리기 비움", L.Items[0].CurrentName == "B.txt" && L.Items[0].LoadedName == "A.txt" && !L.Items[0].Changed && !L.CanUndo && !L.CanRedo && L.LastApplied != null);
@@ -127,7 +131,7 @@ static partial class Tests
         Move bad = new Move { From = Path.Combine(d2, "t.txt"), To = Path.Combine(dir, "없는폴더", "t.txt"), Index = 0 };
         r = Applier.Run(new List<Move> { bad });
         Check("적용 실패: 대상 폴더 없음", !r.Success && File.Exists(bad.From) && r.Errors.Count > 0 && r.Errors[0].StartsWith("t.txt: ") && r.Stranded.Count == 0
-            && Directory.GetFiles(d2).All(f => !f.Contains(".frtmp")));
+            && Directory.GetFiles(d2).All(f => !Path.GetFileName(f).StartsWith("~fr")));
 
         // 열려 있는 파일이 섞이면 전부 원래대로
         string[] three = { "x1.txt", "locked.txt", "x2.txt" };
@@ -140,7 +144,7 @@ static partial class Tests
             r = Applier.Run(ms);
         }
         Check("적용 실패: 전부 원래대로", !r.Success && three.All(n => File.Exists(Path.Combine(d1, n)))
-            && ms.All(m => !File.Exists(m.To)) && Directory.GetFiles(d1).All(f => !f.Contains(".frtmp")) && r.Stranded.Count == 0);
+            && ms.All(m => !File.Exists(m.To)) && Directory.GetFiles(d1).All(f => !Path.GetFileName(f).StartsWith("~fr")) && r.Stranded.Count == 0);
         Check("적용 실패: 내용 보존", File.ReadAllText(Path.Combine(d1, "x1.txt")) == "x1.txt" && File.ReadAllText(Path.Combine(d1, "x2.txt")) == "x2.txt");
         Check("적용 실패: 이유에 파일 이름", r.Errors.Any(e => e.StartsWith("locked.txt")));
         Check("적용 실패: 사용 중 문구", r.Errors.Any(e => e == "locked.txt: 다른 프로그램이 사용 중입니다."), string.Join("|", r.Errors.ToArray()));
@@ -154,7 +158,7 @@ static partial class Tests
             new Move { From = Path.Combine(d1, "q.txt"), To = Path.Combine(d1, "exists.txt"), Index = 1 } };
         r = Applier.Run(m2);
         Check("적용 실패: 2단계 실패도 원래대로", !r.Success && File.ReadAllText(Path.Combine(d1, "p.txt")) == "p" && File.ReadAllText(Path.Combine(d1, "q.txt")) == "q"
-            && File.ReadAllText(Path.Combine(d1, "exists.txt")) == "e" && !File.Exists(Path.Combine(d1, "p2.txt")) && Directory.GetFiles(d1).All(f => !f.Contains(".frtmp")));
+            && File.ReadAllText(Path.Combine(d1, "exists.txt")) == "e" && !File.Exists(Path.Combine(d1, "p2.txt")) && Directory.GetFiles(d1).All(f => !Path.GetFileName(f).StartsWith("~fr")));
 
         // 목록을 바꾸면 적용 되돌리기는 막힌다
         RenameList L2 = new RenameList();

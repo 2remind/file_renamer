@@ -91,7 +91,7 @@ namespace FileRenamer
             if (stem.EndsWith(" ") || stem.EndsWith(".")) return "이름 끝에 공백이나 마침표를 쓸 수 없습니다.";
             foreach (string r in Reserved)
                 if (string.Equals(stem, r, StringComparison.OrdinalIgnoreCase)) return "윈도우 예약 이름입니다.";
-            if (mv.To.Length >= 260) return "전체 경로가 너무 깁니다(260자 이상).";
+            if (mv.To.Length >= 260 || Path.GetDirectoryName(mv.From).Length + 1 + Applier.TempNameLength >= 260) return "전체 경로가 너무 깁니다(260자 이상).";
             if (targetCount[mv.To] > 1) return "목록의 다른 파일과 이름이 겹칩니다.";
             if (!sources.Contains(mv.To) && SafeExists(mv.To)) return "같은 이름의 파일이 이미 있습니다.";
             return null;

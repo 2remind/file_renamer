@@ -16,7 +16,8 @@ namespace FileRenamer
     // 덮어쓰지 않으며, 어느 단계에서든 실패하면 이미 한 이동을 모두 되돌린다.
     static class Applier
     {
-        const string TempMark = ".frtmp";
+        const string TempPrefix = "~fr";
+        public const int TempNameLength = 35;   // TempPrefix + Guid("N") 32자
 
         public static List<Move> Reverse(IList<Move> moves)
         {
@@ -37,8 +38,12 @@ namespace FileRenamer
 
             for (int i = 0; i < n && !failed; i++)
             {
-                temp[i] = Path.Combine(Path.GetDirectoryName(moves[i].From), Path.GetFileName(moves[i].From) + TempMark + Guid.NewGuid().ToString("N"));
-                try { File.Move(moves[i].From, temp[i]); stage1++; }
+                try
+                {
+                    temp[i] = Path.Combine(Path.GetDirectoryName(moves[i].From), TempPrefix + Guid.NewGuid().ToString("N"));
+                    File.Move(moves[i].From, temp[i]);
+                    stage1++;
+                }
                 catch (Exception ex) { AddError(result, moves[i], ex); failed = true; }
             }
             for (int i = 0; i < stage1 && !failed; i++)
@@ -78,7 +83,8 @@ namespace FileRenamer
         static string Describe(Exception ex)
         {
             if (ex is UnauthorizedAccessException) return "권한이 없습니다.";
-            if (ex is DirectoryNotFoundException) return "대상 폴더를 찾을 수 없습니다.";
+            if (ex is PathTooLongException) return "전체 경로가 너무 깁니다(260자 이상).";
+            if (ex is DirectoryNotFoundException) return "폴더를 찾을 수 없습니다.";
             if (ex is FileNotFoundException) return "파일을 찾을 수 없습니다.";
             if (ex is IOException)
             {
