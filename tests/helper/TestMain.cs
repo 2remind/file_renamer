@@ -22,6 +22,7 @@ static partial class Tests
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         RulesTests();
+        OrgMatcherTests();
         Console.WriteLine("PASS " + passed + " / FAIL " + failed);
         return failed == 0 ? 0 : 1;
     }
