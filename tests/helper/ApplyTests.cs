@@ -91,6 +91,18 @@ static partial class Tests
         ApplyPlan tp = PlanOf(null, Entry(tdir, "a.txt", "b.txt"));
         Check("검사: 임시 경로가 길면 거절", tp.Moves[0].To.Length < 260 && Msg(tp, 0) == "전체 경로가 너무 깁니다(260자 이상).");
         Check("검사: 경로 길이", Msg(PlanOf(longDir, Entry(d1, "w.txt", "w.txt")), 0) == "전체 경로가 너무 깁니다(260자 이상).");
+
+        // 적용 되돌리기 검사: 되돌릴 이동(From=지금 위치, To=원래 자리)
+        string d4 = Path.Combine(dir, "d4");
+        Touch(d4, "p.txt"); Touch(d4, "q.txt"); Touch(d4, "o.txt");
+        List<Problem> rp = Validator.CheckReverse(new List<Move> {
+            new Move { From = Path.Combine(d4, "p.txt"), To = Path.Combine(d4, "q.txt"), Index = 0 },
+            new Move { From = Path.Combine(d4, "q.txt"), To = Path.Combine(d4, "p.txt"), Index = 1 },
+            new Move { From = Path.Combine(d4, "없음.txt"), To = Path.Combine(d4, "z.txt"), Index = 2 } });
+        Check("되돌리기 검사: 맞바꾸기는 허용, 지금 위치에 없으면 문제",
+            rp.Count == 1 && rp[0].Index == 2 && rp[0].Message == "원본 파일이 없습니다(옮겨졌거나 이름이 바뀌었습니다).");
+        rp = Validator.CheckReverse(new List<Move> { new Move { From = Path.Combine(d4, "p.txt"), To = Path.Combine(d4, "o.txt"), Index = 3 } });
+        Check("되돌리기 검사: 원래 자리에 다른 파일", rp.Count == 1 && rp[0].Index == 3 && rp[0].Message == "같은 이름의 파일이 이미 있습니다.");
     }
 
     static void ApplierTests(string dir)

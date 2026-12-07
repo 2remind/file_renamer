@@ -77,6 +77,22 @@ namespace FileRenamer
             return plan;
         }
 
+        // 적용 되돌리기용 검사. moves는 되돌릴 이동(From=지금 위치, To=원래 자리)이다.
+        public static List<Problem> CheckReverse(IList<Move> moves)
+        {
+            List<Problem> problems = new List<Problem>();
+            HashSet<string> sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Move mv in moves) sources.Add(mv.From);
+            foreach (Move mv in moves)
+            {
+                string msg = null;
+                if (!SafeExists(mv.From)) msg = "원본 파일이 없습니다(옮겨졌거나 이름이 바뀌었습니다).";
+                else if (!sources.Contains(mv.To) && SafeExists(mv.To)) msg = "같은 이름의 파일이 이미 있습니다.";
+                if (msg != null) problems.Add(new Problem { Index = mv.Index, Message = msg });
+            }
+            return problems;
+        }
+
         static string TrimSep(string dir)
         {
             return dir.TrimEnd('\\', '/');

@@ -18,9 +18,11 @@ static partial class Tests
         return dir;
     }
 
+    [STAThread]
     static int Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        if (args.Length > 0 && args[0] == "screen") { ScreenShot(); return 0; }
         RulesTests();
         OrgMatcherTests();
         string orgDir = NewTempDir();
@@ -35,6 +37,8 @@ static partial class Tests
         try { ValidatorTests(valDir); } finally { Directory.Delete(valDir, true); }
         string appDir = NewTempDir();
         try { ApplierTests(appDir); } finally { Directory.Delete(appDir, true); }
+        string formDir = NewTempDir();
+        try { FormTests(formDir); } finally { Directory.Delete(formDir, true); }
         Console.WriteLine("PASS " + passed + " / FAIL " + failed);
         return failed == 0 ? 0 : 1;
     }
