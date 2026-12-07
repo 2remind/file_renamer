@@ -8,8 +8,10 @@
 ## Key Files
 | File | 설명 |
 |---|---|
-| `build.bat` | Windows에 들어 있는 .NET Framework 컴파일러로 `dist\FileRenamer.exe` 빌드 |
+| `build.bat` | Windows에 들어 있는 .NET Framework 컴파일러로 `dist\FileRenamer.exe` 빌드 (아이콘·직제 데이터 포함) |
 | `version.json` | 버전 정보 (`src/AssemblyInfo.cs`와 맞춤) |
+| `file_renamer.ico` | 프로그램 아이콘 (`tools/make_icon.py`로 생성) |
+| `README.md` | 사용자용 안내 (내려받기, 사용법, 저장 위치, 외부 전송 없음) |
 | `.gitattributes` | `*.sh`는 LF로 유지 (Git Bash에서 실행) |
 
 ## Subdirectories
@@ -17,7 +19,10 @@
 |---|---|
 | `src/` | 프로그램 코드 (`src/AGENTS.md`) |
 | `tests/` | 시험 (`tests/AGENTS.md`) |
-| `docs/` | 설계서·구현 계획서(`docs/superpowers/`), 진행 상황(`progress.md`) |
+| `data/` | 기본 직제 `orgs_default.tsv`(지역 TAB 기관, exe에 리소스로 포함) |
+| `tools/` | 보조 도구: `GenOrgs.cs`·`gen_orgs.sh`(기본 직제 생성), `make_icon.py`(아이콘 생성) |
+| `images/` | `screenshot.png`(README용 화면 사진, `Tests.exe screen`으로 만듦) |
+| `docs/` | 설계서·구현 계획서(`docs/superpowers/`), 진행 상황(`progress.md`), 버전 이력(`change.md`) |
 
 ## For AI Agents
 

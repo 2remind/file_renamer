@@ -9,7 +9,7 @@
 ## Subdirectories
 | Directory | 설명 |
 |---|---|
-| `helper/` | `run.sh`(빌드·실행), `TestMain.cs`(`Check`, `Main`, `NewTempDir`), 영역별 시험(`RulesTests.cs` 등) |
+| `helper/` | `run.sh`(빌드·실행), `TestMain.cs`(`Check`, `Main`, `NewTempDir`, `screen` 모드), 영역별 시험: `RulesTests.cs`(이름 규칙), `OrgTests.cs`(직제·저장소·xlsx), `ListTests.cs`(목록·번호·검사), `ApplyTests.cs`(적용·되돌리기), `FormTests.cs`(메인 화면), `OrgEditorTests.cs`(직제 편집 창), `UpdateTests.cs`(새 버전 확인) |
 
 ## For AI Agents
 
