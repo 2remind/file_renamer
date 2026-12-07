@@ -241,9 +241,45 @@ namespace FileRenamer
         // 모든 미리보기 이름을 현재 이름으로 되돌린다.
         public void ResetNames()
         {
-            if (!items.Any(e => e.Changed)) return;
+            if (!items.Any(e => e.Changed || e.MatchedOrg != null)) return;
             PushUndo();
-            foreach (FileEntry e in items) e.NewName = e.CurrentName;
+            foreach (FileEntry e in items) { e.NewName = e.CurrentName; e.MatchedOrg = null; }
+            RaiseChanged();
+        }
+
+        // 번호를 붙인다. 직제순이면 대상 자리 안에서 기관 순서로 안정 정렬한 뒤 번호를 매긴다. 되돌리기 한 단계.
+        public void Number(NumberOptions o, IList<string> orgs, IList<int> targets)
+        {
+            List<int> pos = (targets == null ? Enumerable.Range(0, items.Count) : targets.Where(i => i >= 0 && i < items.Count).Distinct()).OrderBy(i => i).ToList();
+            if (pos.Count == 0) return;
+            PushUndo();
+            List<FileEntry> picked = pos.Select(i => items[i]).ToList();
+            if (o.OrgOrder)
+            {
+                var keyed = picked.Select(e => new { E = e, K = OrgMatcher.Match(e.LoadedName, orgs) }).ToList();
+                picked = keyed.OrderBy(x => x.K < 0 ? int.MaxValue : x.K).Select(x => x.E).ToList();
+                foreach (var x in keyed) x.E.MatchedOrg = x.K < 0 ? "" : orgs[x.K];
+            }
+            else
+            {
+                foreach (FileEntry e in picked) e.MatchedOrg = null;
+            }
+            int digits = o.Digits > 0 ? o.Digits : NumberOptions.AutoDigits(o.Start, o.Step, picked.Count);
+            for (int k = 0; k < pos.Count; k++)
+            {
+                FileEntry e = picked[k];
+                items[pos[k]] = e;
+                string num = (o.Start + o.Step * k).ToString().PadLeft(digits, '0');
+                string stem, ext;
+                NameParts.Split(e.NewName, out stem, out ext);
+                // 이름 부분을 모두 지운 ".hwp"는 Split이 통째로 stem으로 보므로, 불러온 파일의 확장자와 같으면 stem을 빈 값으로 본다.
+                string loadedStem, loadedExt;
+                NameParts.Split(e.LoadedName, out loadedStem, out loadedExt);
+                if (ext == "" && loadedExt != "" && e.NewName == "." + loadedExt) { stem = ""; ext = loadedExt; }
+                string sep = stem.Length == 0 ? "" : o.Separator;
+                string ns = o.Front ? num + sep + stem : stem + sep + num;
+                e.NewName = NameParts.Join(ns, ext);
+            }
             RaiseChanged();
         }
     }

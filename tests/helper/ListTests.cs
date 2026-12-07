@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using FileRenamer;
 
 static partial class Tests
@@ -53,5 +55,29 @@ static partial class Tests
         L.Remove(new[]{ 0 }); Check("빼기", L.Items.Count == 2); L.Clear(); Check("비우기", L.Items.Count == 0); L.Undo(); Check("비우기 되돌림", L.Items.Count == 2);
         for (int i = 0; i < 150; i++) L.ApplyStem(x => x + "x", null);
         int n = 0; while (L.CanUndo) { L.Undo(); n++; } Check("되돌리기 최대 100단계", n == 100);
+    }
+
+    static void NumberTests(string dir)
+    {
+        string[] names = { "계획서_덕성유.hwp", "계획서(오타).hwp", "남성유치원 계획서.hwp", "덕성유 추가자료.hwp" };
+        foreach (string n in names) File.WriteAllText(Path.Combine(dir, n), "x");
+        var orgs = new List<string> { "청주교육지원청", "남성유", "덕성유" };
+        var L = new RenameList();
+        L.AddPaths(names.Select(n => Path.Combine(dir, n)));
+        L.Number(new NumberOptions(), orgs, null);
+        Check("직제순: 정렬과 번호", New(L) == "01_남성유치원 계획서.hwp|02_계획서_덕성유.hwp|03_덕성유 추가자료.hwp|04_계획서(오타).hwp");
+        Check("직제순: 일치 표시", string.Join("|", L.Items.Select(i => i.MatchedOrg)) == "남성유|덕성유|덕성유|");
+        L.ResetNames();
+        Check("처음 이름으로: 일치 표시 지움", L.Items.All(i => i.MatchedOrg == null));
+        L.Undo(); L.Undo();
+        L.ApplyStem(Rules.ClearAll, null); L.Number(new NumberOptions(), orgs, null);
+        Check("직제순: 전체 지우기 뒤에도 불러온 이름으로 찾음", L.Items[0].NewName == "01.hwp" && L.Items[0].LoadedName == "남성유치원 계획서.hwp", L.Items[0].NewName + "/" + L.Items[0].LoadedName);
+        L.Undo(); L.Undo();
+        L.Number(new NumberOptions { OrgOrder = false, Start = 95, Front = false, Separator = "-" }, null, null);
+        Check("목록순·뒤·자릿수 자동", New(L) == "계획서_덕성유-95.hwp|계획서(오타)-96.hwp|남성유치원 계획서-97.hwp|덕성유 추가자료-98.hwp");
+        Check("자동 자릿수", NumberOptions.AutoDigits(1, 1, 5) == 2 && NumberOptions.AutoDigits(95, 1, 10) == 3 && NumberOptions.AutoDigits(1, 1, 100) == 3);
+        L.Undo();
+        L.Number(new NumberOptions { Separator = "", Digits = 1, Step = 2 }, orgs, new[]{ 1, 3 });
+        Check("선택한 파일만: 그 자리 안에서만 정렬", New(L) == "계획서_덕성유.hwp|1덕성유 추가자료.hwp|남성유치원 계획서.hwp|3계획서(오타).hwp");
     }
 }

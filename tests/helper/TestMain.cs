@@ -29,6 +29,8 @@ static partial class Tests
         try { StoreTests(storeDir); } finally { Directory.Delete(storeDir, true); }
         string listDir = NewTempDir();
         try { ListTests(listDir); } finally { Directory.Delete(listDir, true); }
+        string numDir = NewTempDir();
+        try { NumberTests(numDir); } finally { Directory.Delete(numDir, true); }
         Console.WriteLine("PASS " + passed + " / FAIL " + failed);
         return failed == 0 ? 0 : 1;
     }
