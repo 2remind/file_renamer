@@ -37,7 +37,12 @@ namespace FileRenamer
                 }
                 return data;
             }
-            catch (XmlException e) { throw new InvalidDataException("저장한 직제 파일을 읽지 못했습니다.\r\n" + path, e); }
+            catch (Exception e)
+            {
+                if (e is XmlException || e is IOException || e is UnauthorizedAccessException)
+                    throw new InvalidDataException("저장한 직제 파일을 읽지 못했습니다.\r\n" + path, e);
+                throw;
+            }
         }
 
         // 쓰다가 끊겨도 이전 파일이 남도록 임시 파일에 쓴 뒤 바꾼다.

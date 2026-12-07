@@ -39,6 +39,8 @@ static partial class Tests
         try { ApplierTests(appDir); } finally { Directory.Delete(appDir, true); }
         string formDir = NewTempDir();
         try { FormTests(formDir); } finally { Directory.Delete(formDir, true); }
+        string edDir = NewTempDir();
+        try { OrgEditorTests(edDir); } finally { Directory.Delete(edDir, true); }
         Console.WriteLine("PASS " + passed + " / FAIL " + failed);
         return failed == 0 ? 0 : 1;
     }

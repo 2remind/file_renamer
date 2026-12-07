@@ -70,6 +70,21 @@ static partial class Tests
             && (string)broken.RegionBox.SelectedItem == "단양", said);
         broken.Close();
         Check("화면: 망가진 직제 파일은 그대로", File.ReadAllText(orgs) == "망가진 파일");
+
+        // 직제 편집: 고른 지역이 없어지면 첫 지역을 고르고 orgs.xml을 쓴다
+        string orgPath = Path.Combine(dir, "edit_orgs.xml");
+        var ef = new MainForm(new OrgStore(orgPath), Path.Combine(dir, "edit_settings.xml"));
+        ef.Notify = m => { }; ShowOffscreen(ef);
+        ef.RegionBox.SelectedItem = "단양";
+        ef.EditOrgs = d => { var c = d.Clone(); c.Regions.RemoveAll(r => r.Name == "단양"); return c; };
+        ef.DoEditOrgs();
+        Check("화면: 직제 편집 후 지역 상자 갱신", ef.RegionBox.Items.Count == 9 && !ef.RegionBox.Items.Contains("단양") && (string)ef.RegionBox.SelectedItem == "청주");
+        Check("화면: 직제 편집 후 orgs.xml 저장", File.Exists(orgPath) && new OrgStore(orgPath).Load().Regions.Count == 9);
+        ef.RegionBox.SelectedItem = "충주"; ef.EditOrgs = d => null; ef.DoEditOrgs();
+        Check("화면: 직제 편집 취소는 그대로", ef.RegionBox.Items.Count == 9 && (string)ef.RegionBox.SelectedItem == "충주");
+        ef.EditOrgs = d => { var c = d.Clone(); c.Find("충주").Orgs.Add("새기관"); return c; }; ef.DoEditOrgs();
+        Check("화면: 고른 지역이 남아 있으면 유지", (string)ef.RegionBox.SelectedItem == "충주");
+        ef.Close();
     }
 
     // 시험 프로그램 'screen' 인자: 예시 파일을 넣고 번호까지 붙인 화면을 dist/test/screen.png로 저장한다.
@@ -99,6 +114,17 @@ static partial class Tests
                 shot.Save(Path.Combine(here, "screen.png"));
             }
             form.Close();
+
+            var ed = new OrgEditorForm(OrgData.LoadDefault());
+            ShowOffscreen(ed);
+            ed.Regions.SelectedIndex = 0;
+            Application.DoEvents();
+            using (var shot = new Bitmap(ed.Width, ed.Height))
+            {
+                ed.DrawToBitmap(shot, new Rectangle(0, 0, ed.Width, ed.Height));
+                shot.Save(Path.Combine(here, "editor.png"));
+            }
+            ed.Close();
         }
         finally { Directory.Delete(dir, true); }
     }

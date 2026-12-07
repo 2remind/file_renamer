@@ -1,0 +1,347 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace FileRenamer
+{
+    // 직제 편집 창. 복사본을 고치고, [저장]을 눌러야 Result에 담는다.
+    class OrgEditorForm : Form
+    {
+        // 시험용 공개 멤버
+        public ListBox Regions, Orgs;
+        public Func<string, bool> Confirm;
+        public Func<string> PickXlsx;
+        public Func<string, string, string> Ask;   // (질문, 처음 값) -> 입력값, 취소하면 null
+        public Action<string> Notify;
+        public OrgData Result;
+
+        OrgData data;
+        TextBox pasteBox;
+        Label message;
+        bool refilling;
+
+        public OrgEditorForm(OrgData source)
+        {
+            data = source.Clone();
+            Confirm = q => MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+            Notify = m => MessageBox.Show(this, m, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            PickXlsx = PickXlsxDialog;
+            Ask = AskDialog;
+
+            Text = "직제 편집";
+            Font = new Font("맑은 고딕", 9f);
+            StartPosition = FormStartPosition.CenterParent;
+            ShowInTaskbar = false;
+            MinimizeBox = false;
+            ClientSize = new Size(700, 540);
+            MinimumSize = new Size(Width, Height);
+
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62));
+            body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            body.Controls.Add(BuildRegionPanel(), 0, 0);
+            body.Controls.Add(BuildOrgPanel(), 1, 0);
+            root.Controls.Add(body, 0, 0);
+
+            message = new Label { AutoSize = true, ForeColor = Color.Firebrick, Margin = new Padding(3, 6, 3, 6), Text = "" };
+            root.Controls.Add(message, 0, 1);
+
+            var save = Btn("저장", (s, e) => SaveAndClose());
+            var cancel = Btn("취소", (s, e) => { DialogResult = DialogResult.Cancel; Close(); });
+            var bottom = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
+            bottom.Controls.Add(Btn("엑셀에서 불러오기", (s, e) => ImportXlsx()));
+            bottom.Controls.Add(Btn("기본값으로 되돌리기", (s, e) => ResetDefault()));
+            bottom.Controls.Add(new Label { AutoSize = false, Width = 40, Height = 1 });
+            bottom.Controls.Add(save);
+            bottom.Controls.Add(cancel);
+            root.Controls.Add(bottom, 0, 2);
+            Controls.Add(root);
+            CancelButton = cancel;
+
+            RefillRegions(0);
+        }
+
+        // ---------- 화면 만들기 ----------
+
+        static Button Btn(string text, EventHandler click)
+        {
+            var b = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6, 2, 6, 2) };
+            b.Click += click;
+            return b;
+        }
+
+        static FlowLayoutPanel Row(params Control[] controls)
+        {
+            var f = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = new Padding(0) };
+            f.Controls.AddRange(controls);
+            return f;
+        }
+
+        Control BuildRegionPanel()
+        {
+            Regions = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+            Regions.SelectedIndexChanged += (s, e) => { if (!refilling) RefillOrgs(null); };
+            var g = new GroupBox { Text = "지역", Dock = DockStyle.Fill, Padding = new Padding(8) };
+            var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.Controls.Add(Regions, 0, 0);
+            t.Controls.Add(Row(
+                Btn("추가", (s, e) => { string n = Ask("새 지역 이름", ""); if (n != null) AddRegion(n); }),
+                Btn("이름 바꾸기", (s, e) => { if (CurrentRegion() != null) { string n = Ask("지역 이름", CurrentRegion().Name); if (n != null) RenameRegion(n); } }),
+                Btn("삭제", (s, e) => DeleteRegion()),
+                Btn("▲", (s, e) => MoveRegion(-1)),
+                Btn("▼", (s, e) => MoveRegion(1))), 0, 1);
+            g.Controls.Add(t);
+            return g;
+        }
+
+        Control BuildOrgPanel()
+        {
+            Orgs = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, SelectionMode = SelectionMode.MultiExtended };
+            pasteBox = new TextBox { Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Height = 64 };
+            var g = new GroupBox { Text = "기관 (위에서부터 직제순)", Dock = DockStyle.Fill, Padding = new Padding(8) };
+            var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.Controls.Add(Orgs, 0, 0);
+            t.Controls.Add(Row(
+                Btn("고치기", (s, e) => { string n = SelectedOrgName(); if (n != null) { n = Ask("기관 이름", n); if (n != null) EditOrg(n); } }),
+                Btn("삭제", (s, e) => DeleteOrgs()),
+                Btn("▲", (s, e) => MoveOrgs(-1)),
+                Btn("▼", (s, e) => MoveOrgs(1))), 0, 1);
+            t.Controls.Add(pasteBox, 0, 2);
+            t.Controls.Add(Row(
+                Btn("추가", (s, e) => { AddOrgs(pasteBox.Text); pasteBox.Clear(); }),
+                new Label { Text = "한 줄에 하나씩 붙여 넣으세요. 엑셀에서 복사해도 됩니다.", AutoSize = true, Margin = new Padding(6, 8, 3, 0) }), 0, 3);
+            g.Controls.Add(t);
+            return g;
+        }
+
+        // ---------- 목록 채우기 ----------
+
+        OrgRegion CurrentRegion()
+        {
+            int i = Regions.SelectedIndex;
+            return i >= 0 && i < data.Regions.Count ? data.Regions[i] : null;
+        }
+
+        string SelectedOrgName()
+        {
+            return Orgs.SelectedIndices.Count == 1 ? (string)Orgs.SelectedItem : null;
+        }
+
+        void Say(string text) { message.Text = text; }
+
+        void RefillRegions(int select)
+        {
+            refilling = true;
+            Regions.BeginUpdate();
+            Regions.Items.Clear();
+            foreach (OrgRegion r in data.Regions) Regions.Items.Add(r.Name);
+            Regions.EndUpdate();
+            refilling = false;
+            if (Regions.Items.Count > 0) Regions.SelectedIndex = Math.Max(0, Math.Min(select, Regions.Items.Count - 1));
+            else RefillOrgs(null);
+        }
+
+        void RefillOrgs(IList<int> select)
+        {
+            OrgRegion r = CurrentRegion();
+            Orgs.BeginUpdate();
+            Orgs.Items.Clear();
+            if (r != null) foreach (string o in r.Orgs) Orgs.Items.Add(o);
+            if (select != null) foreach (int i in select) if (i >= 0 && i < Orgs.Items.Count) Orgs.SetSelected(i, true);
+            Orgs.EndUpdate();
+        }
+
+        // ---------- 지역 ----------
+
+        public void AddRegion(string name)
+        {
+            name = (name ?? "").Trim();
+            if (name == "") { Say("지역 이름을 입력하세요."); return; }
+            if (data.Find(name) != null) { Say("이미 있는 지역입니다: " + name); return; }
+            Say("");
+            OrgRegion r = new OrgRegion(); r.Name = name;
+            data.Regions.Add(r);
+            RefillRegions(data.Regions.Count - 1);
+        }
+
+        public void RenameRegion(string name)
+        {
+            OrgRegion r = CurrentRegion();
+            if (r == null) return;
+            name = (name ?? "").Trim();
+            if (name == "") { Say("지역 이름을 입력하세요."); return; }
+            OrgRegion other = data.Find(name);
+            if (other != null && other != r) { Say("이미 있는 지역입니다: " + name); return; }
+            Say("");
+            r.Name = name;
+            RefillRegions(Regions.SelectedIndex);
+        }
+
+        public void DeleteRegion()
+        {
+            OrgRegion r = CurrentRegion();
+            if (r == null) return;
+            if (r.Orgs.Count > 0 && !Confirm("'" + r.Name + "' 지역과 기관 " + r.Orgs.Count + "곳을 지웁니다. 계속할까요?")) return;
+            Say("");
+            int i = Regions.SelectedIndex;
+            data.Regions.RemoveAt(i);
+            RefillRegions(i);
+        }
+
+        public void MoveRegion(int delta)
+        {
+            int i = Regions.SelectedIndex, j = i + delta;
+            if (i < 0 || j < 0 || j >= data.Regions.Count) return;
+            OrgRegion r = data.Regions[i];
+            data.Regions[i] = data.Regions[j];
+            data.Regions[j] = r;
+            RefillRegions(j);
+        }
+
+        // ---------- 기관 ----------
+
+        public void AddOrgs(string multiline)
+        {
+            OrgRegion r = CurrentRegion();
+            if (r == null) { Say("먼저 지역을 고르세요."); return; }
+            int skipped = 0;
+            foreach (string line in (multiline ?? "").Replace("\r", "").Split('\n'))
+            {
+                string o = line.Trim();
+                if (o == "") continue;
+                if (r.Orgs.Contains(o)) { skipped++; continue; }
+                r.Orgs.Add(o);
+            }
+            Say(skipped > 0 ? "이미 있는 기관 " + skipped + "곳은 건너뛰었습니다." : "");
+            RefillOrgs(null);
+            if (Orgs.Items.Count > 0) Orgs.TopIndex = Orgs.Items.Count - 1;   // 새로 넣은 기관이 보이게
+        }
+
+        public void EditOrg(string name)
+        {
+            OrgRegion r = CurrentRegion();
+            if (r == null || Orgs.SelectedIndices.Count != 1) { Say("고칠 기관을 하나만 고르세요."); return; }
+            name = (name ?? "").Trim();
+            if (name == "") { Say("기관 이름을 입력하세요."); return; }
+            int i = Orgs.SelectedIndex;
+            int dup = r.Orgs.IndexOf(name);
+            if (dup >= 0 && dup != i) { Say("이 지역에 이미 있는 기관입니다: " + name); return; }
+            Say("");
+            r.Orgs[i] = name;
+            RefillOrgs(new int[] { i });
+        }
+
+        public void DeleteOrgs()
+        {
+            OrgRegion r = CurrentRegion();
+            if (r == null || Orgs.SelectedIndices.Count == 0) return;
+            Say("");
+            List<int> idx = Orgs.SelectedIndices.Cast<int>().OrderByDescending(x => x).ToList();
+            foreach (int i in idx) r.Orgs.RemoveAt(i);
+            int next = Math.Min(idx[idx.Count - 1], r.Orgs.Count - 1);
+            RefillOrgs(next >= 0 ? new int[] { next } : null);
+        }
+
+        // 고른 기관을 한 칸씩 옮긴다. 하나라도 끝에 닿아 있으면 움직이지 않는다.
+        public void MoveOrgs(int delta)
+        {
+            OrgRegion r = CurrentRegion();
+            if (r == null || Orgs.SelectedIndices.Count == 0 || (delta != -1 && delta != 1)) return;
+            List<int> idx = Orgs.SelectedIndices.Cast<int>().OrderBy(x => x).ToList();
+            if (delta > 0) idx.Reverse();
+            foreach (int i in idx)
+                if (i + delta < 0 || i + delta >= r.Orgs.Count) return;
+            List<int> moved = new List<int>();
+            foreach (int i in idx)
+            {
+                string o = r.Orgs[i];
+                r.Orgs[i] = r.Orgs[i + delta];
+                r.Orgs[i + delta] = o;
+                moved.Add(i + delta);
+            }
+            RefillOrgs(moved);
+        }
+
+        // ---------- 전체 ----------
+
+        public void ImportXlsx()
+        {
+            string path = PickXlsx();
+            if (string.IsNullOrEmpty(path)) return;
+            if (!Confirm("엑셀의 직제로 전체를 바꿉니다. 계속할까요?")) return;
+            OrgData loaded;
+            try { loaded = OrgData.FromRows(XlsxReader.ReadRows(path)); }
+            catch (InvalidDataException e) { Notify(e.Message); return; }
+            catch (IOException) { Notify("엑셀에서 열려 있으면 닫고 다시 시도해 주세요."); return; }
+            catch (UnauthorizedAccessException) { Notify("엑셀에서 열려 있으면 닫고 다시 시도해 주세요."); return; }
+            if (loaded.Regions.Count == 0) { Notify("엑셀에서 지역과 기관을 찾지 못했습니다. A열에 지역, B열에 기관을 적었는지 확인하세요."); return; }
+            Say("");
+            data = loaded;
+            RefillRegions(0);
+        }
+
+        public void ResetDefault()
+        {
+            if (!Confirm("기본 직제로 되돌립니다. 저장해야 반영됩니다. 계속할까요?")) return;
+            Say("");
+            data = OrgData.LoadDefault();
+            RefillRegions(0);
+        }
+
+        public void SaveAndClose()
+        {
+            Result = data;
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
+        // ---------- 대화상자 ----------
+
+        static string PickXlsxDialog()
+        {
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Title = "직제 엑셀 파일 고르기";
+                d.Filter = "엑셀 파일 (*.xlsx)|*.xlsx";
+                return d.ShowDialog() == DialogResult.OK ? d.FileName : null;
+            }
+        }
+
+        string AskDialog(string prompt, string initial)
+        {
+            using (Form f = new Form())
+            {
+                f.Text = Text;
+                f.Font = Font;
+                f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.MinimizeBox = false; f.MaximizeBox = false; f.ShowInTaskbar = false;
+                f.ClientSize = new Size(320, 110);
+                Label l = new Label { Text = prompt, AutoSize = true, Location = new Point(12, 12) };
+                TextBox t = new TextBox { Text = initial, Location = new Point(12, 36), Width = 296 };
+                Button ok = new Button { Text = "확인", DialogResult = DialogResult.OK, Location = new Point(152, 72), Size = new Size(75, 27) };
+                Button cancel = new Button { Text = "취소", DialogResult = DialogResult.Cancel, Location = new Point(233, 72), Size = new Size(75, 27) };
+                f.Controls.AddRange(new Control[] { l, t, ok, cancel });
+                f.AcceptButton = ok; f.CancelButton = cancel;
+                return f.ShowDialog(this) == DialogResult.OK ? t.Text : null;
+            }
+        }
+    }
+}

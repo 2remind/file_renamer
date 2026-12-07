@@ -14,19 +14,19 @@ namespace FileRenamer
         static readonly XNamespace RelDoc = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         static readonly XNamespace RelPkg = "http://schemas.openxmlformats.org/package/2006/relationships";
 
+        const string NotXlsx = "엑셀 파일(xlsx) 형식이 아닙니다.";
+
         public static List<string[]> ReadRows(string path)
         {
             using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
-                try
+                ZipArchive zip;
+                try { zip = new ZipArchive(fs, ZipArchiveMode.Read); }
+                catch (InvalidDataException) { throw new InvalidDataException(NotXlsx); }
+                using (zip)
                 {
-                    using (ZipArchive zip = new ZipArchive(fs, ZipArchiveMode.Read))
-                        return Read(zip);
-                }
-                catch (InvalidDataException) { throw; }
-                catch (System.Xml.XmlException)
-                {
-                    throw new InvalidDataException("엑셀 파일의 내용을 읽을 수 없습니다.");
+                    try { return Read(zip); }
+                    catch (System.Xml.XmlException) { throw new InvalidDataException("엑셀 파일의 내용을 읽을 수 없습니다."); }
                 }
             }
         }
@@ -35,7 +35,8 @@ namespace FileRenamer
         {
             ZipArchiveEntry e = zip.GetEntry(name);
             if (e == null) throw new InvalidDataException("엑셀 파일에 필요한 부분(" + name + ")이 없습니다.");
-            using (Stream s = e.Open()) return XDocument.Load(s);
+            try { using (Stream s = e.Open()) return XDocument.Load(s); }
+            catch (InvalidDataException) { throw new InvalidDataException(NotXlsx); }
         }
 
         static List<string[]> Read(ZipArchive zip)
@@ -98,7 +99,10 @@ namespace FileRenamer
         static string JoinText(XElement e)
         {
             StringBuilder sb = new StringBuilder();
-            foreach (XElement t in e.Descendants(Main + "t")) sb.Append(t.Value);
+            // 읽는 법(rPh)의 글자는 빼고, 본문(si 바로 아래 또는 r 안)의 글자만 잇는다.
+            foreach (XElement t in e.Elements(Main + "t")) sb.Append(t.Value);
+            foreach (XElement r in e.Elements(Main + "r"))
+                foreach (XElement t in r.Elements(Main + "t")) sb.Append(t.Value);
             return sb.ToString();
         }
 

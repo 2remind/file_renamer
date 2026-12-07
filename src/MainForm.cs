@@ -21,12 +21,15 @@ namespace FileRenamer
         public RadioButton TargetAll, TargetSelected;
         public Label Status;
         public TabControl Tabs;
+        // 직제 편집 창을 띄워 편집한 직제를 돌려준다. 취소하면 null. 시험에서는 바꿔 끼운다.
+        public Func<OrgData, OrgData> EditOrgs;
 
         static readonly string[] SeparatorNames = { "_", ".", "-", "공백", "없음" };
         static readonly string[] SeparatorValues = { "_", ".", "-", " ", "" };
 
         readonly string settingsPath;
-        readonly OrgData orgData;
+        readonly OrgStore orgStore;
+        OrgData orgData;
         readonly string orgLoadError;
         readonly Settings settings;
         readonly HashSet<int> problems = new HashSet<int>();   // 마지막 검사에서 문제가 있던 줄
@@ -58,6 +61,15 @@ namespace FileRenamer
         public MainForm(OrgStore orgs, string settingsPath)
         {
             this.settingsPath = settingsPath;
+            orgStore = orgs;
+            EditOrgs = data =>
+            {
+                using (OrgEditorForm ed = new OrgEditorForm(data))
+                {
+                    ed.ShowDialog(this);
+                    return ed.Result;
+                }
+            };
             Notify = m => MessageBox.Show(this, m, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             Confirm = q => MessageBox.Show(this, q, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
             try { orgData = orgs.Load(); }
@@ -245,8 +257,7 @@ namespace FileRenamer
             OrgOrderBox = new CheckBox { Text = "직제순", AutoSize = true, Checked = true, Anchor = AnchorStyles.Left };
             RegionBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Anchor = AnchorStyles.Left };
             foreach (OrgRegion r in orgData.Regions) RegionBox.Items.Add(r.Name);
-            var editOrgs = NewButton("직제 편집…", (s, e) => { });
-            editOrgs.Enabled = false;   // Task 10에서 연결
+            var editOrgs = NewButton("직제 편집…", (s, e) => DoEditOrgs());
             startBox = NewNumber(0, 99999, 1);
             stepBox = NewNumber(1, 9999, 1);
             digitsBox = Choice(70, "자동", "1", "2", "3", "4", "5", "6");
@@ -315,6 +326,25 @@ namespace FileRenamer
         static decimal Clamp(NumericUpDown n, int v)
         {
             return Math.Max(n.Minimum, Math.Min(n.Maximum, v));
+        }
+
+        // 편집한 직제를 저장하고 지역 상자를 새로 채운다. 고른 지역이 없어졌으면 첫 지역을 고른다.
+        public void DoEditOrgs()
+        {
+            OrgData edited = EditOrgs(orgData);
+            if (edited == null) return;
+            try { orgStore.Save(edited); }
+            catch (Exception e)
+            {
+                if (e is IOException || e is UnauthorizedAccessException) { Notify("직제를 저장하지 못했습니다.\r\n" + e.Message); return; }
+                throw;
+            }
+            orgData = edited;
+            string current = RegionBox.SelectedItem as string;
+            RegionBox.Items.Clear();
+            foreach (OrgRegion r in orgData.Regions) RegionBox.Items.Add(r.Name);
+            if (current != null && RegionBox.Items.Contains(current)) RegionBox.SelectedItem = current;
+            else if (RegionBox.Items.Count > 0) RegionBox.SelectedIndex = 0;
         }
 
         void LoadSettings()

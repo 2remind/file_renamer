@@ -75,8 +75,20 @@ static partial class Tests
         var g = XlsxReader.ReadRows(gap);
         Check("xlsx: 빈 칸은 열 위치를 맞춰 채움", g[0].Length == 3 && g[0][1] == "" && g[0][2] == "C");
         File.WriteAllText(Path.Combine(dir, "가짜.xlsx"), "not zip");
-        bool bad = false; try { XlsxReader.ReadRows(Path.Combine(dir, "가짜.xlsx")); } catch (InvalidDataException) { bad = true; }
+        bool bad = false; string badMsg = ""; try { XlsxReader.ReadRows(Path.Combine(dir, "가짜.xlsx")); } catch (InvalidDataException e) { bad = true; badMsg = e.Message; }
         Check("xlsx: 망가진 파일은 InvalidDataException", bad);
+        Check("xlsx: 망가진 파일 메시지는 한국어", badMsg.Contains("엑셀"), badMsg);
+        var ph = Path.Combine(dir, "독음.xlsx");
+        MakeXlsx(ph, "기관현황", new[] { new[]{"지역","기관"}, new[]{"가","나"} });
+        string tmp = Path.Combine(dir, "독음tmp.xlsx");
+        using (var zin = ZipFile.OpenRead(ph)) using (var zout = ZipFile.Open(tmp, ZipArchiveMode.Create))
+            foreach (var en in zin.Entries)
+            {
+                string txt; using (var r = new StreamReader(en.Open(), Encoding.UTF8)) txt = r.ReadToEnd();
+                if (en.FullName == "xl/sharedStrings.xml") txt = txt.Replace("<si><t>나</t></si>", "<si><r><t>나</t></r><r><t>다</t></r><rPh sb=\"0\" eb=\"1\"><t>ナ</t></rPh></si>");
+                using (var w = new StreamWriter(zout.CreateEntry(en.FullName).Open(), new UTF8Encoding(false))) w.Write(txt);
+            }
+        Check("xlsx: 후리가나(rPh)는 제외", XlsxReader.ReadRows(tmp)[1][1] == "나다", XlsxReader.ReadRows(tmp)[1][1]);
         var def = OrgData.LoadDefault();
         Check("기본 직제: 10개 지역", string.Join("|", def.Regions.Select(r => r.Name)) == "청주|충주|제천|보은|옥천|영동|진천|괴산증평|음성|단양");
         Check("기본 직제: 409곳", def.Regions.Sum(r => r.Orgs.Count) == 409);
@@ -91,6 +103,12 @@ static partial class Tests
         Check("직제 저장소: 저장·다시 읽기", again.Find("단양").Orgs.Last() == "단양고" && again.Find("고교").Orgs[0] == "청주고");
         File.WriteAllText(p, "망가짐"); bool threw = false; try { st.Load(); } catch (InvalidDataException) { threw = true; }
         Check("직제 저장소: 망가진 파일 알림·보존", threw && File.ReadAllText(p) == "망가짐");
+        File.WriteAllText(p, "<orgs/>");
+        using (new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            bool locked = false; try { st.Load(); } catch (InvalidDataException) { locked = true; }
+            Check("직제 저장소: 열 수 없는 파일도 망가진 파일로 취급", locked);
+        }
         st.Reset(); Check("직제 저장소: 기본값으로", !File.Exists(p) && st.Load().Regions.Count == 10);
         var sp = Path.Combine(dir, "settings.xml");
         var s = Settings.Load(sp); Check("설정: 기본값", s.Region == "청주" && s.OrgOrder && s.Separator == "_" && s.Digits == 0);
