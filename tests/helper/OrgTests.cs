@@ -34,6 +34,24 @@ static partial class Tests
         Check("국: 국 이름만으로는 찾지 않음", OrgMatcher.Match("행정국 계획.hwp", bureaus) == -1);
         Check("국: 학교가 있으면 학교", OrgMatcher.Match("남성초 총무과.hwp", bureaus) == 4);
         Check("부서: '교육과정' 뒤의 교육과", OrgMatcher.Match("교육과정 자료_교육과.hwp", office) == 2);
+
+        // 줄임말: 정식명칭, '학교'를 뺀 이름, 약칭이 모두 같아야 한다. 직제는 어느 쪽으로 적어도 된다.
+        foreach (string[] p in new[] {
+            new[] { "음성여자중", "음성여중" }, new[] { "청주여자고", "청주여고" }, new[] { "충주공업고", "충주공고" },
+            new[] { "청주상업고", "청주상고" }, new[] { "청주농업고", "청주농고" }, new[] { "청주외국어고", "청주외고" },
+            new[] { "충북예술고", "충북예고" }, new[] { "충북체육고", "충북체고" }, new[] { "충북체육중", "충북체중" },
+            new[] { "청주여자상업고", "청주여상" } })
+        {
+            string level = p[0].EndsWith("중") ? "중학교" : "고등학교";
+            string formal = p[0].Substring(0, p[0].Length - 1) + level;
+            foreach (string written in new[] { formal, p[0], p[1] })
+                foreach (string org in new[] { formal, p[1] })
+                    Check("줄임말: 직제 " + org + ", 파일 " + written, OrgMatcher.Match(written + " 제출.hwp", new List<string> { org }) == 0);
+        }
+        var business = new List<string> { "청주여상" };
+        Check("줄임말: 여자상고·여상고도 여상", OrgMatcher.Match("청주여자상고.hwp", business) == 0 && OrgMatcher.Match("청주여상고.hwp", business) == 0);
+        var girls = new List<string> { "음성중", "음성여중" };
+        Check("줄임말: 여중과 남녀공학 구분", OrgMatcher.Match("음성여자중학교.hwp", girls) == 1 && OrgMatcher.Match("음성중학교.hwp", girls) == 0);
     }
     static void MakeXlsx(string path, string sheetName, string[][] rows)
     {

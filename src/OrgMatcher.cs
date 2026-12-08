@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace FileRenamer
 {
-    // 파일 이름에서 직제 기관을 찾는다. 이름 비교는 기호·공백을 없애고 학교급을 줄여서 한다.
+    // 파일 이름에서 직제 기관을 찾는다. 이름 비교는 기호·공백을 없애고 학교급·학교 종류를 줄여서 한다.
     static class OrgMatcher
     {
         static readonly Regex NonName = new Regex("[^0-9A-Za-z\uAC00-\uD7A3]");
@@ -15,7 +15,20 @@ namespace FileRenamer
             new[] { "유치원", "유" },
             new[] { "초등학교", "초" },
             new[] { "중학교", "중" },
-            new[] { "고등학교", "고" }
+            new[] { "고등학교", "고" },
+            // 학교 종류 줄임말. 학교급을 줄인 뒤에 적용해야 하므로 위 항목보다 뒤에 둔다.
+            new[] { "여자중", "여중" },
+            new[] { "여자고", "여고" },
+            new[] { "공업고", "공고" },
+            new[] { "상업고", "상고" },
+            // 여자상업고는 위에서 "여자상고"가 된다.
+            new[] { "여자상고", "여상" },
+            new[] { "여상고", "여상" },
+            new[] { "농업고", "농고" },
+            new[] { "외국어고", "외고" },
+            new[] { "예술고", "예고" },
+            new[] { "체육고", "체고" },
+            new[] { "체육중", "체중" }
         };
 
         public static string Normalize(string s)
