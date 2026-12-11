@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Web.Script.Serialization;
 using System.Xml;
 
 namespace FileRenamer
@@ -86,24 +87,41 @@ namespace FileRenamer
             return sb.ToString();
         }
 
+        // 기본 직제는 공통 직제 데이터(cbe_orgs 저장소의 orgs.json)다.
         public static OrgData LoadDefault()
         {
-            return LoadResource("FileRenamer.orgs_default.tsv");
+            OrgData d = new OrgData();
+            foreach (Dictionary<string, object> region in (object[])Common.Value["regions"])
+                foreach (string org in (object[])region["orgs"])
+                    d.Add((string)region["name"], org);
+            return d;
+        }
+
+        static readonly Lazy<Dictionary<string, object>> Common = new Lazy<Dictionary<string, object>>(
+            () => (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(ReadResource("FileRenamer.orgs.json")));
+
+        static readonly Lazy<string[]> DeptEndings = new Lazy<string[]>(
+            () => ((object[])Common.Value["dept_endings"]).Cast<string>().ToArray());
+
+        // 이름이 공통 데이터의 끝말(과·센터 등)로 끝나면 교육지원청의 부서로 본다.
+        public static bool IsDepartment(string name)
+        {
+            return DeptEndings.Value.Any(end => name.EndsWith(end, StringComparison.Ordinal));
         }
 
         // 1.0.0의 기본 직제. 기준을 담지 않은 직제 파일의 기준이다.
         public static OrgData LoadLegacyDefault()
         {
-            return LoadResource("FileRenamer.orgs_1.0.0.tsv");
+            return FromTsv(ReadResource("FileRenamer.orgs_1.0.0.tsv"));
         }
 
-        static OrgData LoadResource(string name)
+        static string ReadResource(string name)
         {
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
             {
-                if (s == null) return new OrgData();
+                if (s == null) throw new InvalidOperationException("프로그램에 직제 데이터가 없습니다: " + name);
                 using (StreamReader sr = new StreamReader(s, new UTF8Encoding(false)))
-                    return FromTsv(sr.ReadToEnd());
+                    return sr.ReadToEnd();
             }
         }
 

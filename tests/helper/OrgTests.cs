@@ -142,6 +142,9 @@ static partial class Tests
                 using (var w = new StreamWriter(zout.CreateEntry(en.FullName).Open(), new UTF8Encoding(false))) w.Write(txt);
             }
         Check("xlsx: 후리가나(rPh)는 제외", XlsxReader.ReadRows(tmp)[1][1] == "나다", XlsxReader.ReadRows(tmp)[1][1]);
+        Check("부서 끝말: 공통 데이터의 다섯 가지", new[] { "교육과", "학교지원센터", "감사담당관", "행정팀", "행정국" }.All(OrgData.IsDepartment));
+        Check("부서 끝말: 기관은 부서가 아님", !new[] { "가교육지원청", "가초", "제천학생회관", "단양교육도서관" }.Any(OrgData.IsDepartment));
+        Check("부서 끝말: 담당관도 부서로 찾음", OrgMatcher.Match("청주교육지원청 감사담당관 보고.hwp", new[] { "청주교육지원청", "감사담당관" }) == 1);
         var def = OrgData.LoadDefault();
         Check("기본 직제: 10개 지역", string.Join("|", def.Regions.Select(r => r.Name)) == "청주|충주|제천|보은|옥천|영동|진천|괴산증평|음성|단양");
         Check("기본 직제: 기관 409곳 + 부서 41곳", def.Regions.Sum(r => r.Orgs.Count) == 450);

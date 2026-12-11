@@ -2,3 +2,4 @@
 *.cs text eol=crlf
 *.bat text eol=crlf
 data/*.tsv text eol=lf
+data/*.json text eol=lf

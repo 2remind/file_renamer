@@ -41,12 +41,6 @@ namespace FileRenamer
             return s;
         }
 
-        // 이름이 과·센터로 끝나면 교육지원청의 부서로 본다.
-        static bool IsDepartment(string name)
-        {
-            return name.EndsWith("과") || name.EndsWith("센터");
-        }
-
         // "교육과정"의 "교육과"는 부서가 아니다.
         static bool Contains(string text, string name)
         {
@@ -68,9 +62,9 @@ namespace FileRenamer
             {
                 string n = Normalize(orgs[i]);
                 // 부서는 국 이름을 떼고 비교한다. 파일 이름에 국이 있든 없든 찾는다.
-                if (IsDepartment(n)) n = Normalize(Bureau.Replace(orgs[i], ""));
+                if (OrgData.IsDepartment(n)) n = Normalize(Bureau.Replace(orgs[i], ""));
                 if (n.Length == 0 || !Contains(text, n)) continue;
-                if (IsDepartment(n))
+                if (OrgData.IsDepartment(n))
                 {
                     if (n.Length > deptLen) { dept = i; deptLen = n.Length; }
                 }

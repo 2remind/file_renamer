@@ -21,7 +21,7 @@ Windows Forms 프로그램 소스입니다. 화면이 없는 로직(이름 규�
 | `NaturalCompare.cs` | 탐색기와 같은 자연 정렬 |
 | `FileEntry.cs` | 목록의 파일 한 줄 (현재 이름, 바뀔 이름, 직제 일치) |
 | `RenameList.cs` | 파일 목록 모델, 번호 붙이기, 미리보기 되돌리기·다시 하기 |
-| `OrgData.cs` | 직제 데이터(지역·기관)와 기본 직제 읽기 |
+| `OrgData.cs` | 직제 데이터(지역·기관), 공통 직제 데이터(`data/orgs.json`)의 기본 직제와 부서 판별 |
 | `OrgMatcher.cs` | 파일 이름에서 직제 기관 찾기 |
 | `OrgStore.cs` | 직제를 `%APPDATA%\FileRenamer\orgs.xml`에 저장·읽기 |
 | `Settings.cs` | 마지막 설정을 `%APPDATA%\FileRenamer\settings.xml`에 저장·읽기 |
