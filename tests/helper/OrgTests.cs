@@ -147,7 +147,7 @@ static partial class Tests
         Check("부서 끝말: 담당관도 부서로 찾음", OrgMatcher.Match("청주교육지원청 감사담당관 보고.hwp", new[] { "청주교육지원청", "감사담당관" }) == 1);
         var def = OrgData.LoadDefault();
         Check("기본 직제: 10개 지역", string.Join("|", def.Regions.Select(r => r.Name)) == "청주|충주|제천|보은|옥천|영동|진천|괴산증평|음성|단양");
-        Check("기본 직제: 기관 411곳 + 부서 41곳", def.Regions.Sum(r => r.Orgs.Count) == 452);
+        Check("기본 직제: 기관 412곳 + 부서 41곳", def.Regions.Sum(r => r.Orgs.Count) == 453);
         Check("기본 직제: 청주 부서", def.Find("청주").Orgs[1] == "교육국 유초등교육과" && def.Find("청주").Orgs[11] == "학교지원국 특수교육지원센터" && def.Find("청주").Orgs[12] == "남성유");
         Check("기본 직제: 청주 첫 기관", def.Find("청주").Orgs[0] == "청주교육지원청");
     }
