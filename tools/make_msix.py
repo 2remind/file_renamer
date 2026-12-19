@@ -26,7 +26,7 @@ OUT = ROOT / "dist" / "msix"
 ICON = ROOT / "images" / "icon.png"
 EXE_NAME = "FileRenamer.exe"
 BG = "#1E64C8"
-DEFAULT_DISPLAY_NAME = "파일 이름 일괄 변경 도우미"
+DEFAULT_DISPLAY_NAME = "파일명 변경 도우미"
 DEFAULT_DESCRIPTION = "파일 여러 개의 이름을 미리 보고 한꺼번에 바꾸는 프로그램"
 TEST_IDENTITY = {
     "name": "FileRenamer.LocalTest",

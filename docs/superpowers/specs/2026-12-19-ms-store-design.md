@@ -1,7 +1,7 @@
 # Microsoft Store 게시 준비 설계 (2026-12-19)
 
 ## 목적
-파일 이름 일괄 변경 도우미 1.0.0을 Microsoft Store에 '직접 링크로만 설치'로 낼 수 있게 한다.
+파일명 변경 도우미 1.0.0을 Microsoft Store에 '직접 링크로만 설치'로 낼 수 있게 한다.
 
 ## 접근
 - 고른 것: 지금의 exe를 MSIX로 감싼다(`cbe_pa_summary/tools/make_msix.py`를 고쳐 씀). 서명은 스토어가 한다.
@@ -13,7 +13,7 @@
 3. 문서: `docs/store_listing.md`, `docs/privacy.md`, `images/store/`의 스크린샷(1366×768 이상), `LICENSE`(MIT), README(스토어 설치 기준), `docs/change.md`, `AGENTS.md`.
 
 ## 정한 것
-- 스토어 이름: 파일 이름 일괄 변경 도우미. 버전 1.0.0. 무료, 대한민국, 직접 링크만.
+- 스토어 이름: 파일명 변경 도우미. 버전 1.0.0. 무료, 대한민국, 직접 링크만.
 - 게시자 값은 다른 앱과 같다(`CN=5BFA4F3C-12B6-4F3C-BF41-9D2759511C18`, `2remind`). `name`과 `store_id`는 파트너센터에서 이름을 예약한 뒤 채운다.
 - 개인정보처리방침과 지원 주소는 이 공개 저장소를 쓴다.
 

@@ -93,7 +93,7 @@ namespace FileRenamer
             }
             settings = Settings.Load(settingsPath);
 
-            Text = "파일 이름 일괄 변경 도우미";
+            Text = "파일명 변경 도우미";
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);   // 창과 작업 표시줄에 프로그램 아이콘
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             catch (Exception) { } // 아이콘이 없어도(시험 빌드 등) 기본 아이콘으로 둔다.

@@ -1,4 +1,4 @@
-# 파일 이름 일괄 변경 도우미 Implementation Plan
+# 파일명 변경 도우미 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -22,7 +22,7 @@
 - **참조**: `Microsoft.CSharp.dll`, `System.Core.dll`, `System.Xml.dll`, `System.Xml.Linq.dll`, `System.Windows.Forms.dll`, `System.Drawing.dll`, `System.IO.Compression.dll`, `System.IO.Compression.FileSystem.dll`. NuGet은 쓰지 않는다.
 - **이름**
   - 네임스페이스 `FileRenamer`, 출력 `dist\FileRenamer.exe`
-  - 제품명 '파일 이름 일괄 변경 도우미', 첫 버전 `1.0.0`
+  - 제품명 '파일명 변경 도우미', 첫 버전 `1.0.0`
 - **사용자 데이터**: `%APPDATA%\FileRenamer\`에 `orgs.xml`(직제)과 `settings.xml`(설정)을 둔다.
 - **화면 문구**: 한국어
 - **확장자**: '확장자 변경'을 뺀 모든 이름 규칙은 마지막 `.` 앞의 **이름 부분(stem)**에만 작용한다. 점이 없거나 `.`으로 시작하는 이름은 전체가 stem이다. (§6)

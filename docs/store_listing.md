@@ -6,7 +6,7 @@
 
 | 항목 | 값 |
 |---|---|
-| 제품 이름(예약) | 파일 이름 일괄 변경 도우미 |
+| 제품 이름(예약) | 파일명 변경 도우미 |
 | 게시자 | 2remind |
 | 카테고리 | 생산성 (Productivity) |
 | 가격 | 무료 |
@@ -16,7 +16,7 @@
 | 지원 연락처 | https://github.com/2remind/file_renamer/issues |
 | 웹사이트 | https://github.com/2remind/file_renamer |
 | 개인정보처리방침 URL | https://github.com/2remind/file_renamer/blob/main/docs/privacy.md |
-| 키워드 (최대 7개) | 파일 이름, 일괄 변경, 이름 바꾸기, 번호 붙이기, 직제순, 학교, 공문 |
+| 키워드 (최대 7개) | 파일명 변경, 파일 이름, 일괄 변경, 번호 붙이기, 직제순, 학교, 공문 |
 
 ## 2. 짧은 설명 (최대 200자)
 
