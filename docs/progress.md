@@ -120,4 +120,5 @@
 
 - 설계·계획: `docs/superpowers/specs/2026-12-19-ms-store-design.md`
 - 새 버전 확인 삭제, MIT 라이선스, `tools/make_msix.py`, 화면 사진, `docs/store_listing.md`·`privacy.md` 추가. 위 '첫 릴리즈' 항목은 스토어로 정해졌다.
-- 남은 일: 파트너센터에서 이름 예약 → `msix/identity.json`의 `name`·`store_id` 입력 → 점검용 MSIX 설치 점검 → 커밋·푸시 뒤 빌드·MSIX → 제출.
+- 이름을 '파일명 변경 도우미'로 바꾸고 파트너센터에 예약했다(Store ID 9PNPTVR5L645). 예약한 뒤 3개월 안에 제출해야 한다.
+- 남은 일: 점검용 MSIX 설치 점검 → 커밋·푸시 뒤 빌드·MSIX → 제출.
