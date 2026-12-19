@@ -65,6 +65,6 @@
 ## 9. 제출 전 확인
 
 - [x] 제품 이름 예약(2026-12-19, Store ID 9PNPTVR5L645), `msix/identity.json`의 `name`·`store_id` 입력
-- [ ] 커밋·푸시한 코드에서 `build.bat` → `python tools/make_msix.py`
+- [x] 커밋·푸시한 코드에서 `build.bat` → `python tools/make_msix.py`
 - [x] 점검용 MSIX 설치 점검(`--test`, 인증서 등록 전 사용자 확인)
-- [ ] 개인정보처리방침 URL이 열린다
+- [x] 개인정보처리방침 URL이 열린다
