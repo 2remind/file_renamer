@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Windows.Forms;
 
 namespace FileRenamer
@@ -17,7 +16,6 @@ namespace FileRenamer
         public Func<string, bool> Confirm;
         public Action<string> Notify;
         public Action<string> NotifyError;   // 실패 알림(경고 아이콘)
-        public Action<string> OpenPage = url => System.Diagnostics.Process.Start(url);
         public TextBox FindBox, WithBox, AddBox, ExtBox;
         public CheckBox CaseBox, OrgOrderBox, MoveBox;
         public ComboBox RegionBox;
@@ -96,6 +94,7 @@ namespace FileRenamer
             settings = Settings.Load(settingsPath);
 
             Text = "파일 이름 일괄 변경 도우미";
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);   // 창과 작업 표시줄에 프로그램 아이콘
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             catch (Exception) { } // 아이콘이 없어도(시험 빌드 등) 기본 아이콘으로 둔다.
             Font = new Font("맑은 고딕", 9f);
@@ -463,27 +462,6 @@ namespace FileRenamer
                 if (e is IOException || e is UnauthorizedAccessException) Notify("설정을 저장하지 못했습니다.\r\n" + e.Message);
                 else throw;
             }
-        }
-
-        // 화면을 멈추지 않도록 따로 확인하고, 새 버전이 있으면 내려받기 페이지를 열지 묻는다.
-        public Thread CheckForUpdate(Func<Version> latest)
-        {
-            var worker = new Thread(() =>
-            {
-                var found = latest();
-                if (found == null) return;
-                try { BeginInvoke((Action)(() => OfferUpdate(found))); }
-                catch (InvalidOperationException) { } // 그 사이 창이 닫힘
-            }) { IsBackground = true };
-            worker.Start();
-            return worker;
-        }
-
-        void OfferUpdate(Version found)
-        {
-            if (!Confirm("새 버전 v" + found + "이 있습니다. (지금 v" + UpdateCheck.Current + ")\r\n내려받기 페이지를 열까요?")) return;
-            try { OpenPage(UpdateCheck.ReleasePage); }
-            catch (Exception) { Status.Text = "페이지를 열지 못했습니다. 이 주소에서 내려받으세요: " + UpdateCheck.ReleasePage; }
         }
 
         protected override void OnLoad(EventArgs e)

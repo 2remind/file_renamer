@@ -34,6 +34,9 @@ def main():
     frames = [base.resize((s, s), Image.LANCZOS) for s in SIZES]
     frames[-1].save(out, format="ICO", sizes=[(s, s) for s in SIZES], append_images=frames[:-1])
     print("wrote", os.path.normpath(out))
+    png = os.path.join(os.path.dirname(out), "images", "icon.png")  # 스토어(MSIX) 아이콘의 원본
+    base.save(png)
+    print("wrote", os.path.normpath(png))
 
 
 if __name__ == "__main__":

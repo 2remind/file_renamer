@@ -1,6 +1,6 @@
 # 진행 상황
 
-마지막 갱신: 2026-12-07
+마지막 갱신: 2026-12-19
 
 ## 첫 세션에서 한 일
 
@@ -115,3 +115,9 @@
    - 시험: Git Bash에서 `sh tests/helper/run.sh`를 실행한다.
    - 빌드: PowerShell에서 `& cmd /c "<저장소 경로>\build.bat"`를 실행한다. Bash에서 `cmd /c`로 부르면 멈춘다.
    - 빌드에는 저장소의 `data/orgs.json`만 있으면 된다. 직제를 고치려면 같은 폴더에 `cbe_orgs`도 받는다.
+
+## Microsoft Store 게시 준비 (2026-12-19)
+
+- 설계·계획: `docs/superpowers/specs/2026-12-19-ms-store-design.md`
+- 새 버전 확인 삭제, MIT 라이선스, `tools/make_msix.py`, 화면 사진, `docs/store_listing.md`·`privacy.md` 추가. 위 '첫 릴리즈' 항목은 스토어로 정해졌다.
+- 남은 일: 파트너센터에서 이름 예약 → `msix/identity.json`의 `name`·`store_id` 입력 → 점검용 MSIX 설치 점검 → 커밋·푸시 뒤 빌드·MSIX → 제출.

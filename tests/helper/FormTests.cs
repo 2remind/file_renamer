@@ -402,6 +402,8 @@ static partial class Tests
             foreach (string n in names) File.WriteAllText(Path.Combine(src, n), "x");
             var form = new MainForm(new OrgStore(Path.Combine(dir, "orgs.xml")), Path.Combine(dir, "settings.xml"));
             form.Confirm = _ => true; form.Notify = m => { }; form.NotifyError = m => { };
+            form.Icon = new Icon(Path.Combine(here, "..", "..", "file_renamer.ico"));
+            form.Width = 1180;   // 열이 모두 보이게
             ShowOffscreen(form);
             form.Model.AddPaths(new[]{ src });
             form.FindBox.Text = "계획서"; form.WithBox.Text = "결과"; form.DoReplace();
