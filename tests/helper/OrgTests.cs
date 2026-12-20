@@ -34,6 +34,9 @@ static partial class Tests
         Check("국: 국 이름만으로는 찾지 않음", OrgMatcher.Match("행정국 계획.hwp", bureaus) == -1);
         Check("국: 학교가 있으면 학교", OrgMatcher.Match("남성초 총무과.hwp", bureaus) == 4);
         Check("부서: '교육과정' 뒤의 교육과", OrgMatcher.Match("교육과정 자료_교육과.hwp", office) == 2);
+        var cheongju = new List<string> { "청주교육지원청", "교육국 중등교육과", "남성초", "청주중" };
+        Check("부서: 지역+부서가 학교 이름으로 읽히지 않음", new[] { "청주 중등교육과", "청주-중등교육과", "청주_중등교육과", "청주중등교육과" }.All(f => OrgMatcher.Match(f + ".hwp", cheongju) == 1));
+        Check("부서: 학교를 따로 적으면 학교", OrgMatcher.Match("청주중 중등교육과.hwp", cheongju) == 3 && OrgMatcher.Match("청주중_청주 중등교육과.hwp", cheongju) == 3);
 
         // 줄임말: 정식명칭, '학교'를 뺀 이름, 약칭이 모두 같아야 한다. 직제는 어느 쪽으로 적어도 된다.
         foreach (string[] p in new[] {

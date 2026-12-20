@@ -58,17 +58,26 @@ namespace FileRenamer
             NameParts.Split(fileName, out stem, out ext);
             string text = Normalize(stem);
             int best = -1, bestLen = 0, dept = -1, deptLen = 0;
+            var found = new List<string>();   // 파일 이름에 있는 부서
             for (int i = 0; i < orgs.Count; i++)
             {
                 string n = Normalize(orgs[i]);
+                if (!OrgData.IsDepartment(n)) continue;
                 // 부서는 국 이름을 떼고 비교한다. 파일 이름에 국이 있든 없든 찾는다.
-                if (OrgData.IsDepartment(n)) n = Normalize(Bureau.Replace(orgs[i], ""));
+                n = Normalize(Bureau.Replace(orgs[i], ""));
                 if (n.Length == 0 || !Contains(text, n)) continue;
-                if (OrgData.IsDepartment(n))
-                {
-                    if (n.Length > deptLen) { dept = i; deptLen = n.Length; }
-                }
-                else if (n.Length > bestLen) { best = i; bestLen = n.Length; }
+                found.Add(n);
+                if (n.Length > deptLen) { dept = i; deptLen = n.Length; }
+            }
+            // 학교·기관은 부서 이름을 가린 글에서 찾는다. "청주 중등교육과"의 "청주중"은 학교가 아니다.
+            string rest = text;
+            found.Sort((a, b) => b.Length - a.Length);
+            foreach (string d in found) rest = rest.Replace(d, "|");
+            for (int i = 0; i < orgs.Count; i++)
+            {
+                string n = Normalize(orgs[i]);
+                if (OrgData.IsDepartment(n) || n.Length == 0 || !Contains(rest, n)) continue;
+                if (n.Length > bestLen) { best = i; bestLen = n.Length; }
             }
             bool useDept = dept >= 0 && (best < 0 || Normalize(orgs[best]).EndsWith("교육지원청"));
             return useDept ? dept : best;
