@@ -11,7 +11,7 @@
 | 카테고리 | 생산성 (Productivity) |
 | 가격 | 무료 |
 | 판매 시장 | 대한민국 |
-| 검색 기능 | 스토어에서 검색되지 않고 직접 링크로만 설치 |
+| 검색 기능 | 스토어에서 검색됨(공개) |
 | 지원 언어 | 한국어 |
 | 지원 연락처 | https://github.com/2remind/file_renamer/issues |
 | 웹사이트 | https://github.com/2remind/file_renamer |

@@ -170,7 +170,12 @@ def main() -> None:
     if not exe.exists():
         sys.exit(f"{exe} 가 없습니다. 먼저 build.bat 을 실행하세요.")
     ident = load_identity(args.test)
-    version = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
+    # 버전의 원본은 src/AssemblyInfo.cs 하나다.
+    info = (ROOT / "src" / "AssemblyInfo.cs").read_text(encoding="utf-8-sig")
+    found = re.search(r'AssemblyVersion\("(\d+\.\d+\.\d+)\.0"\)', info)
+    if not found:
+        sys.exit("src/AssemblyInfo.cs 에서 AssemblyVersion(\"x.y.z.0\")을 찾지 못했습니다.")
+    version = found.group(1)
 
     OUT.mkdir(parents=True, exist_ok=True)
     stage = OUT / "stage"

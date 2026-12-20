@@ -1,6 +1,6 @@
 # file_renamer
 
-**Generated:** 2026-12-07 · **Updated:** 2026-12-19
+**Generated:** 2026-12-07 · **Updated:** 2026-12-20
 
 ## Purpose
 파일 여러 개를 불러와 이름 바꾸기 기능(직제순 번호 붙이기 포함)으로 바뀔 이름을 미리 보고, [실제 적용] 때만 한꺼번에 바꾸는 Windows 프로그램 '파일명 변경 도우미'(C# WinForms, `FileRenamer.exe`)의 저장소입니다.
@@ -9,7 +9,6 @@
 | File | 설명 |
 |---|---|
 | `build.bat` | Windows에 들어 있는 .NET Framework 컴파일러로 `dist\FileRenamer.exe` 빌드 (아이콘·직제 데이터 포함) |
-| `version.json` | 버전 정보 (`src/AssemblyInfo.cs`와 맞춤) |
 | `file_renamer.ico` | 프로그램 아이콘 (`tools/make_icon.py`로 생성) |
 | `README.md` | 사용자용 안내 (내려받기, 사용법, 저장 위치, 외부 전송 없음) |
 | `LICENSE` | MIT |
@@ -49,4 +48,4 @@
 
 - 작업 지침은 상위 작업 폴더의 `CLAUDE.md`(별도 저장소)를 따릅니다.
 - 컴파일러가 C# 5까지만 지원합니다: `$"..."`, `?.`, `nameof`, 식 본문 멤버, `using static` 금지.
-- 버전을 올려 푸시하기 전에 `version.json`, `README.md`, `docs/change.md`, `images/screenshot.png`를 살펴보고 필요한 것은 함께 커밋합니다.
+- 버전을 올려 푸시하기 전에 `README.md`, `docs/change.md`, `images/screenshot.png`를 살펴보고 필요한 것은 함께 커밋합니다.

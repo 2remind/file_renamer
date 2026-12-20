@@ -1,7 +1,7 @@
 # tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-07 · **Updated:** 2026-12-19
+**Generated:** 2026-12-07 · **Updated:** 2026-12-20
 
 ## Purpose
 `src/Program.cs`를 뺀 소스와 함께 컴파일해 실행하는 시험입니다.
@@ -9,7 +9,7 @@
 ## Subdirectories
 | Directory | 설명 |
 |---|---|
-| `helper/` | `run.sh`(빌드·실행), `TestMain.cs`(`Check`, `Main`, `NewTempDir`, `screen` 모드), 영역별 시험: `RulesTests.cs`(이름 규칙), `OrgTests.cs`(직제·저장소·xlsx), `ListTests.cs`(목록·번호·검사), `ApplyTests.cs`(적용·되돌리기), `FormTests.cs`(메인 화면), `OrgEditorTests.cs`(직제 편집 창), `VersionTests.cs`(version.json과 프로그램 버전 일치) |
+| `helper/` | `run.sh`(빌드·실행), `TestMain.cs`(`Check`, `Main`, `NewTempDir`, `screen` 모드), 영역별 시험: `RulesTests.cs`(이름 규칙), `OrgTests.cs`(직제·저장소·xlsx), `ListTests.cs`(목록·번호·검사), `ApplyTests.cs`(적용·되돌리기), `FormTests.cs`(메인 화면), `OrgEditorTests.cs`(직제 편집 창) |
 
 ## For AI Agents
 
