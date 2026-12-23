@@ -2,8 +2,9 @@
 
 ## 📥 설치 방법
 
-**Microsoft Store 게시를 준비하고 있습니다.** 게시되면 여기에 설치 링크를 올립니다.
-게시되면 스토어에서 '파일명 변경 도우미'로 검색해 설치할 수 있습니다. 업데이트는 스토어가 맡습니다.
+**[👉 Microsoft Store에서 받기](https://apps.microsoft.com/detail/9PNPTVR5L645)**
+
+위 링크를 누르거나 Microsoft Store에서 '파일명 변경 도우미'를 검색해 설치합니다. 업데이트는 스토어가 맡습니다.
 
 ---
 
