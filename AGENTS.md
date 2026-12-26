@@ -23,12 +23,12 @@
 | `data/` | `orgs.json`: 기본 직제(exe에 리소스로 포함). `cbe_orgs` 저장소에서 복사한 것이라 여기서 고치지 않음(`cbe_orgs`의 `직제.xlsx`를 고치고 `python sync.py`). `orgs_1.0.0.tsv`: 옛 직제 파일의 기준 |
 | `tools/` | 보조 도구: `make_icon.py`(아이콘 `file_renamer.ico`·`images/icon.png`), `make_msix.py`(스토어 제출용 MSIX), `make_store_screenshots.py`(스토어 화면 사진) |
 | `images/` | `screenshot.png`(README용 화면 사진, `Tests.exe screen`으로 만듦), `store/`(스토어 화면 사진) |
-| `docs/` | 설계서·구현 계획서(`docs/superpowers/`), 진행 상황(`progress.md`), 버전 이력(`change.md`), 개인정보처리방침(`privacy.md`), 스토어 문구(`store_listing.md`) |
+| `docs/` | 설계서·구현 계획서(`docs/specs/`, `docs/plans/`), 진행 상황(`progress.md`), 버전 이력(`change.md`), 개인정보처리방침(`privacy.md`), 스토어 문구(`store_listing.md`) |
 
 ## For AI Agents
 
 ### Working In This Directory
-- 설계서 `docs/superpowers/specs/2026-12-07-file-renamer-design.md`가 기준입니다. 구현 계획서 `docs/superpowers/plans/2026-12-07-file-renamer.md`의 Task는 모두 끝났으므로 기록으로만 봅니다.
+- 설계서 `docs/specs/2026-12-07-file-renamer-design.md`가 기준입니다. 구현 계획서 `docs/plans/2026-12-07-file-renamer.md`의 Task는 모두 끝났으므로 기록으로만 봅니다.
 - 파일을 실제로 바꾸는 프로그램입니다. 덮어쓰기, 일부만 바뀐 채 남기, 미리보기와 다른 결과는 실패로 봅니다.
 
 ### Testing Requirements

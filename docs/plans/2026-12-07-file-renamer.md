@@ -14,7 +14,7 @@
 - 윈도우 기본 `csc.exe`로 빌드한다. 외부 라이브러리는 쓰지 않는다.
 - 시험은 Git Bash에서 `sh tests/helper/run.sh`로 돌린다.
 
-**Spec:** `docs/superpowers/specs/2026-12-07-file-renamer-design.md` (섹션 번호 §는 이 설계서 기준)
+**Spec:** `docs/specs/2026-12-07-file-renamer-design.md` (섹션 번호 §는 이 설계서 기준)
 
 ## Global Constraints
 

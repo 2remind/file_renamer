@@ -17,10 +17,10 @@
 2. **만드는 방법 결정**: C# WinForms. 사용자가 골랐다.
    - `edufine_recipients`처럼 윈도우 기본 `csc.exe`로 빌드한다. C# 5 문법만 쓸 수 있다.
    - MSIX는 `cbe_pa_summary/tools/make_msix.py`를 고쳐 쓸 수 있다.
-3. **설계서 작성**: `docs/superpowers/specs/2026-12-07-file-renamer-design.md`
+3. **설계서 작성**: `docs/specs/2026-12-07-file-renamer-design.md`
    - 검토 담당(하위 에이전트)의 점검을 반영했다.
    - 사용자가 승인했다.
-4. **구현 계획서 작성**: `docs/superpowers/plans/2026-12-07-file-renamer.md` (Task 11개, 각 Task에 시험 포함)
+4. **구현 계획서 작성**: `docs/plans/2026-12-07-file-renamer.md` (Task 11개, 각 Task에 시험 포함)
 5. **저장소 생성**: `C:\Dev\file_renamer`
    - `git init`과 커밋 이메일(GitHub 비공개 주소) 설정까지 했다.
    - GitHub 공개 저장소 `2remind/file_renamer`를 만들어 푸시했다. 소스와 릴리즈를 한 곳에 둔다.
@@ -118,7 +118,7 @@
 
 ## Microsoft Store 게시 준비 (2026-12-19)
 
-- 설계·계획: `docs/superpowers/specs/2026-12-19-ms-store-design.md`
+- 설계·계획: `docs/specs/2026-12-19-ms-store-design.md`
 - 새 버전 확인 삭제, MIT 라이선스, `tools/make_msix.py`, 화면 사진, `docs/store_listing.md`·`privacy.md` 추가. 위 '첫 릴리즈' 항목은 스토어로 정해졌다.
 - 이름을 '파일명 변경 도우미'로 바꾸고 파트너센터에 예약했다(Store ID 9PNPTVR5L645). 예약한 뒤 3개월 안에 제출해야 한다.
 - 점검용 MSIX 설치 점검 완료(2026-12-19): 파일 추가, 교체·번호 미리보기, 직제순(청주), 실제 적용, 적용 되돌리기, 직제·설정 저장. 앱과 인증서는 제거했다.

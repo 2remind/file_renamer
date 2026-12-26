@@ -8,7 +8,7 @@
 
 **Tech Stack:** C# 5, WinForms, .NET Framework 4 `csc.exe`
 
-**Spec:** `docs/superpowers/specs/2026-12-07-org-update-choice-design.md`
+**Spec:** `docs/specs/2026-12-07-org-update-choice-design.md`
 
 ## Global Constraints
 - C# 5 문법만. 외부 라이브러리 없음. 네임스페이스 `FileRenamer`. 버전 올리지 않음.
