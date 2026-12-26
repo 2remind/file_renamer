@@ -28,7 +28,7 @@
 ## For AI Agents
 
 ### Working In This Directory
-- 설계서 `docs/superpowers/specs/2026-12-07-file-renamer-design.md`가 기준이고, 구현 계획서 `docs/superpowers/plans/2026-12-07-file-renamer.md`가 Task 순서를 정합니다.
+- 설계서 `docs/superpowers/specs/2026-12-07-file-renamer-design.md`가 기준입니다. 구현 계획서 `docs/superpowers/plans/2026-12-07-file-renamer.md`의 Task는 모두 끝났으므로 기록으로만 봅니다.
 - 파일을 실제로 바꾸는 프로그램입니다. 덮어쓰기, 일부만 바뀐 채 남기, 미리보기와 다른 결과는 실패로 봅니다.
 
 ### Testing Requirements
